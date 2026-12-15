@@ -7,7 +7,7 @@
   const ME = ((document.cookie.match(/(?:^|;\s*)login=([^;]+)/) || [])[1] || "").toLowerCase();   // ник вошедшего в Twitch (cookie login)
   const KEY = "nonsButtons:" + ME;
   const FIGHT_CD = 15 * 60e3, BOSS_REST = 45 * 60e3, GATHER = 60e3, DUEL = 60e3;
-  const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {} },
+  const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   const save = () => localStorage.setItem(KEY, JSON.stringify(st));
   const now = () => Date.now();
@@ -32,6 +32,10 @@
         if (new RegExp(`\\b${me}\\b`, "i").test(text)) st.bossJoined = t;
       }
       if (/стримера уже вызвали/i.test(text) && new RegExp(`@${me}`, "i").test(text)) st.bossJoined = t;
+      if ((m = text.match(/Топ сезона\s*(\d+)\s*:\s*(.+)$/i))) {   // ответ на !таблица
+        const rows = [...m[2].matchAll(/(\d+)\.\s*(\S+)\s+(\d+)/g)].map((r) => [+r[1], r[2], +r[3]]);
+        if (rows.length) st.table = { t, season: +m[1], rows };
+      }
     } else if (user === ME) {
       if (/^!го\b/i.test(text)) st.duelUntil = 0;
       if (/^!босс\b/i.test(text) && st.bossGather > t) st.bossJoined = t;
@@ -106,9 +110,23 @@
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
   @keyframes nbpulse{50%{box-shadow:0 0 10px 2px rgba(243,192,82,.85)}}
   #nons-buttons .note{display:none}
+  #nons-buttons .tbl{position:relative;flex:none;align-self:center;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+    font-size:13px;cursor:pointer;opacity:.45;user-select:none}
+  #nons-buttons .tbl:hover{opacity:1}
+  #nons-buttons .tbl .pop{display:none;position:absolute;right:0;top:28px;z-index:9999;min-width:220px;padding:8px 10px;border-radius:10px;
+    border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:600 12px/1.5 "Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
+    box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default;text-align:left}
+  #nons-buttons .tbl:hover .pop{display:block}
+  #nons-buttons .tbl .pop .hd{font-weight:900;color:#f3c052;margin-bottom:4px;white-space:nowrap}
+  #nons-buttons .tbl .pop .row{display:flex;gap:8px;white-space:nowrap}
+  #nons-buttons .tbl .pop .row .n{width:18px;opacity:.7;text-align:right}
+  #nons-buttons .tbl .pop .row .nm{flex:1}
+  #nons-buttons .tbl .pop .row.me{color:#f3c052;font-weight:900}
+  #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 156px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
+  #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{flex:0 1 auto;max-width:240px}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
   const B = {};
@@ -125,7 +143,22 @@
     if (!document.getElementById("nons-buttons-css")) { const s = document.createElement("style"); s.id = "nons-buttons-css"; s.textContent = css; document.head.append(s); }
     panel = document.createElement("div"); panel.id = "nons-buttons";
     note = document.createElement("div"); note.className = "note";
-    panel.append(mk("go", "go", "!го"), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+    const tbl = document.createElement("div");
+    tbl.className = "tbl"; tbl.textContent = "📊";
+    tbl.innerHTML = '📊<div class="pop"></div>';
+    tbl.addEventListener("click", (e) => { if (!e.target.closest(".pop")) send("!таблица"); });
+    tbl.addEventListener("mouseenter", renderTable);
+    panel.append(tbl, mk("go", "go", "!го"), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+  }
+  function renderTable() {   // последняя таблица, которую бот показывал в чате
+    const pop = panel && panel.querySelector(".tbl .pop"); if (!pop) return;
+    const T = st.table;
+    if (!T) { pop.innerHTML = '<div class="hd">Таблица</div><div class="ft">Ещё не видел в чате. Клик — спросить у бота (!таблица)</div>'; return; }
+    const ago = Math.round((now() - T.t) / 60000);
+    const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    pop.innerHTML = `<div class="hd">Топ сезона ${T.season}</div>` +
+      T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
+      `<div class="ft">${ago < 1 ? "только что" : ago + " мин назад"} · клик — обновить</div>`;
   }
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); return; }
@@ -135,7 +168,11 @@
     const host = hdr && (hdr.closest(".metadata-layout__support") || hdr);
     if (host) {
       panel.classList.add("top");
-      if (panel.previousElementSibling !== host) host.after(panel);
+      if (!panel.classList.contains("abs") && panel.previousElementSibling !== host) host.after(panel);
+      if (panel.classList.contains("abs")) { if (panel.parentElement !== host) host.append(panel); return; }
+      // офлайн-раскладка Twitch ставит соседа в строку, а не под кнопки — тогда вешаем панель под кнопками поверх
+      const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
+      if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
       return;
     }
     const sendBtn = document.querySelector("[data-a-target='chat-send-button']");
