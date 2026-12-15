@@ -1,0 +1,168 @@
+// Кнопки «!драка / !го / !босс» для чата nons_t0p (16.12.2026, по просьбе хозяина).
+// Команда уходит в чат ТОЛЬКО по клику: текст вставляется в поле ввода Twitch и жмётся «Отправить».
+// Состояние — по ответам бота nons_t0p в чате; таймеры хранятся в localStorage (переживают F5).
+// Вид — как плашки на его стриме: тёмная плашка со светлой рамкой, справа команда цветным значком.
+(() => {
+  const CH = "nons_t0p";
+  const ME = ((document.cookie.match(/(?:^|;\s*)login=([^;]+)/) || [])[1] || "").toLowerCase();   // ник вошедшего в Twitch (cookie login)
+  const KEY = "nonsButtons:" + ME;
+  const FIGHT_CD = 15 * 60e3, BOSS_REST = 45 * 60e3, GATHER = 60e3, DUEL = 60e3;
+  const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {} },
+    JSON.parse(localStorage.getItem(KEY) || "{}"));
+  const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+  const now = () => Date.now();
+  const onChannel = () => new RegExp(`^/(popout/)?${CH}(/|$)`, "i").test(location.pathname);
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const me = ME ? esc(ME) : "(?!x)x";   // не вошёл в Twitch — личные ответы бота не разбираем
+
+  // ---------- разбор строк чата (t — время строки: живые = сейчас, история — по метке времени, если она видна) ----------
+  function onLine(user, text, t) {
+    user = (user || "").toLowerCase();
+    let m;
+    if (user === CH) {
+      if ((m = text.match(new RegExp(`@?${me}\\b.*кд на !драка ещё (\\d+) мин`, "i")))) st.fightCd = Math.max(st.fightCd, t + (+m[1]) * 60e3 + 30e3);
+      else if (new RegExp(`${me} готов выскочить`, "i").test(text)) st.fightCd = Math.max(st.fightCd, t + FIGHT_CD);
+      if ((m = text.match(new RegExp(`@${me}, (\\S+) предлагает выскочить по разам`, "i")))) { st.duelUntil = t + DUEL; st.duelFrom = m[1]; }
+      if (new RegExp(`${me}.*(вызов сгорел|не вышел)|@${me}.*тебе никто не кидал`, "i").test(text)) st.duelUntil = 0;
+      if ((m = text.match(/Сбор на стримера!.*пишите !босс в течение (\d+)\s*с/i))) { st.bossGather = t + (+m[1]) * 1000; st.bossJoined = 0; st.bossRest = 0; }
+      else if (/Стример снова на районе!.*!босс/i.test(text)) { st.bossGather = t + GATHER; st.bossJoined = 0; st.bossRest = 0; }
+      if ((m = text.match(/стример отдыхает ещё (\d+) мин/i))) { st.bossRest = t + (+m[1]) * 60e3; st.bossGather = 0; }
+      if (/Толпа из \d+ чел\. идёт на стримера/i.test(text)) {   // бой ~10 с, потом отдых ~45 мин (уточнит «отдыхает ещё N мин»)
+        st.bossGather = 0; st.bossRest = Math.max(st.bossRest, t + BOSS_REST);
+        if (new RegExp(`\\b${me}\\b`, "i").test(text)) st.bossJoined = t;
+      }
+      if (/стримера уже вызвали/i.test(text) && new RegExp(`@${me}`, "i").test(text)) st.bossJoined = t;
+    } else if (user === ME) {
+      if (/^!го\b/i.test(text)) st.duelUntil = 0;
+      if (/^!босс\b/i.test(text) && st.bossGather > t) st.bossJoined = t;
+    }
+  }
+
+  // время строки из видимой метки (настройка Twitch «Показывать время»), иначе null
+  function lineTime(line) {
+    const ts = line.querySelector("[data-a-target='chat-timestamp'], .chat-line__timestamp");
+    const m = ts && ts.textContent.match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const d = new Date(); let h = +m[1]; const mi = +m[2];
+    const cand = [h, (h + 12) % 24].map((hh) => { const x = new Date(d); x.setHours(hh, mi, 0, 0); if (x > d) x.setDate(x.getDate() - 1); return x.getTime(); });
+    return Math.max(...cand);   // 12-часовой формат: берём ближайшее прошедшее
+  }
+
+  function readLine(line, live) {
+    const u = line.querySelector("[data-a-user]")?.getAttribute("data-a-user")
+      || line.querySelector(".chat-author__display-name")?.textContent || "";
+    const body = line.querySelector("[data-a-target='chat-line-message-body'], .message") || line;
+    const text = (body.innerText || body.textContent || "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const key = (u + "|" + text).slice(0, 200);
+    if (live) { onLine(u, text, now()); }
+    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t); } }
+  }
+  const LINE = ".chat-line__message, [data-a-target='chat-line-message']";
+  function parseNode(n) {
+    if (!(n instanceof HTMLElement)) return;
+    const line = n.matches(LINE) ? n : n.querySelector(LINE);
+    if (line) { readLine(line, true); save(); }
+  }
+  let historyDone = false; const t0 = Date.now();
+  function readHistory() {   // при загрузке: восстановить таймеры по уже показанному чату (если видны метки времени)
+    const lines = document.querySelectorAll(LINE);
+    if (!lines.length && Date.now() - t0 < 6000) return;   // чат ещё грузится — подождать до 6 с
+    historyDone = true;
+    lines.forEach((l) => readLine(l, false));
+    const keys = Object.keys(st.seen); if (keys.length > 300) st.seen = Object.fromEntries(keys.slice(-300).map((k) => [k, 1]));
+    save();
+  }
+  new MutationObserver((ms) => { if (!onChannel() || !historyDone) return; for (const m of ms) for (const n of m.addedNodes) parseNode(n); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+
+  // ---------- отправка по клику ----------
+  function send(cmd) {
+    const input = document.querySelector("[data-a-target='chat-input']");
+    if (!input) return flash("нет поля чата");
+    if ((input.innerText || input.value || "").trim()) return flash("в поле ввода уже есть текст — очисти его");
+    input.focus();
+    if (input.isContentEditable) document.execCommand("insertText", false, cmd);
+    else { input.value = cmd; input.dispatchEvent(new Event("input", { bubbles: true })); }
+    setTimeout(() => {
+      const btn = document.querySelector("[data-a-target='chat-send-button']");
+      if (btn) btn.click();
+      else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+    }, 80);
+  }
+
+  // ---------- вид: плашки как на стриме ----------
+  const css = `
+  #nons-buttons{display:flex;gap:5px;padding:5px 10px 7px;background:transparent}
+  #nons-buttons .nb{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
+    border-radius:8px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
+    font:900 11.5px/1 "Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
+    box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  #nons-buttons .nb:hover{filter:brightness(1.12)}
+  #nons-buttons .nb .lbl{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #nons-buttons .nb .cmd{flex:none;padding:3px 5px;border-radius:5px;font-weight:900;color:#2a1d05;background:#f3c052}
+  #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
+  #nons-buttons .nb.off{cursor:default}
+  #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
+  @keyframes nbpulse{50%{box-shadow:0 0 10px 2px rgba(243,192,82,.85)}}
+  #nons-buttons .note{display:none}
+  #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
+  #nons-buttons.top .nb{flex:0 0 156px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
+  #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
+  #nons-buttons.top .nb.go{flex-basis:190px}`;
+  let panel, note, noteT = 0;
+  const B = {};
+  function flash(s) { if (note) { note.textContent = s; noteT = now() + 3500; } }
+  const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function mk(id, cls, cmd) {
+    const b = document.createElement("div");
+    b.className = "nb " + cls;
+    b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>`;
+    b.addEventListener("click", () => { if (!b.classList.contains("off")) send(cmd); });
+    B[id] = b; return b;
+  }
+  function build() {
+    if (!document.getElementById("nons-buttons-css")) { const s = document.createElement("style"); s.id = "nons-buttons-css"; s.textContent = css; document.head.append(s); }
+    panel = document.createElement("div"); panel.id = "nons-buttons";
+    note = document.createElement("div"); note.className = "note";
+    panel.append(mk("go", "go", "!го"), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+  }
+  function place() {
+    if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); return; }
+    if (!panel) build();
+    // 16.12, хозяин: на странице канала — под кнопками Subscribe/Gift/Bits (справа, в линию); во всплывающем чате — под кнопками чата
+    const hdr = document.querySelector("[data-target='channel-header-right']");
+    const host = hdr && (hdr.closest(".metadata-layout__support") || hdr);
+    if (host) {
+      panel.classList.add("top");
+      if (panel.previousElementSibling !== host) host.after(panel);
+      return;
+    }
+    const sendBtn = document.querySelector("[data-a-target='chat-send-button']");
+    const row = sendBtn && (sendBtn.closest(".chat-input__buttons-container") || sendBtn.parentElement?.parentElement);
+    if (!row) return;
+    panel.classList.remove("top");
+    if (panel.previousElementSibling !== row) row.after(panel);
+  }
+  function paint(id, { off, hot, label, title, hide }) {
+    const b = B[id]; if (!b) return;
+    b.style.display = hide ? "none" : "";
+    b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot);
+    b.querySelector(".lbl").textContent = label; b.title = title || "";
+  }
+  function tick() {
+    if (!historyDone && onChannel()) readHistory();
+    place();
+    if (!panel || !panel.isConnected) return;
+    const t = now();
+    paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота)" } : { label: "Готова" });
+    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
+    const joined = st.bossJoined && st.bossJoined > st.bossGather - GATHER - 1000;
+    if (st.bossGather > t && !joined) paint("boss", { hot: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса" });
+    else if (st.bossGather > t && joined) paint("boss", { off: true, label: "В толпе" });
+    else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "стример отдыхает" });
+    else paint("boss", { label: "Готов" });
+    if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
+  }
+  setInterval(tick, 1000);
+})();

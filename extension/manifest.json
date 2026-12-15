@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "nons_t0p — кнопки чата",
+  "version": "1.1.0",
+  "description": "Кнопки !драка, !го и !босс для чата twitch.tv/nons_t0p с таймерами перезарядки по ответам бота. Команда уходит в чат только по клику.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.twitch.tv/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": { "id": "nons-buttons@risabd.local", "strict_min_version": "109.0" }
+  }
+}
