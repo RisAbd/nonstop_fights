@@ -99,8 +99,8 @@
     font:900 11.5px/1 "Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
     box-shadow:0 1px 3px rgba(0,0,0,.35)}
   #nons-buttons .nb:hover{filter:brightness(1.12)}
-  #nons-buttons .nb .lbl{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  #nons-buttons .nb .cmd{flex:none;padding:3px 5px;border-radius:5px;font-weight:900;color:#2a1d05;background:#f3c052}
+  #nons-buttons .nb .lbl{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.35;padding:1px 0}
+  #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:5px;font-weight:900;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
@@ -109,7 +109,7 @@
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 156px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
-  #nons-buttons.top .nb.go{flex-basis:190px}`;
+  #nons-buttons.top .nb.go{flex:0 1 auto;max-width:240px}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
   const B = {};
   function flash(s) { if (note) { note.textContent = s; noteT = now() + 3500; } }
