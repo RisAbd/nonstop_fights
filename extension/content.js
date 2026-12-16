@@ -81,18 +81,33 @@
     .observe(document.documentElement, { childList: true, subtree: true });
 
   // ---------- отправка по клику ----------
+  // 17.12: раньше кнопка «Отправить» жалась через 80 мс — Twitch ещё не успевал принять текст, и команда оставалась в поле.
+  // Теперь: ждём, пока текст появится в поле и кнопка станет активной (до 1,5 с), жмём; не ушло — Enter.
+  const clean = (el) => (el.innerText || el.value || "").replace(/[\u200b\ufeff]/g, "").trim();
+  function pressEnter(input) {
+    input.focus();
+    for (const type of ["keydown", "keypress", "keyup"])
+      input.dispatchEvent(new KeyboardEvent(type, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+  }
   function send(cmd) {
     const input = document.querySelector("[data-a-target='chat-input']");
     if (!input) return flash("нет поля чата");
-    if ((input.innerText || input.value || "").trim()) return flash("в поле ввода уже есть текст — очисти его");
+    const before = clean(input);
+    if (before && before !== cmd) return flash("в поле ввода уже есть текст — очисти его");
     input.focus();
-    if (input.isContentEditable) document.execCommand("insertText", false, cmd);
-    else { input.value = cmd; input.dispatchEvent(new Event("input", { bubbles: true })); }
-    setTimeout(() => {
+    if (!before) {   // если команда уже стоит в поле (прошлый клик не отправился) — просто отправить её
+      if (input.isContentEditable) document.execCommand("insertText", false, cmd);   // вчера так работало; beforeinput Slate глотает без вставки
+      else { input.value = cmd; input.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+    let tries = 0;
+    const tryClick = () => {
       const btn = document.querySelector("[data-a-target='chat-send-button']");
-      if (btn) btn.click();
-      else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
-    }, 80);
+      const ready = clean(input) === cmd && btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true";
+      if (ready) { btn.click(); setTimeout(() => { if (clean(input) === cmd) pressEnter(input); }, 600); return; }
+      if (++tries < 15) setTimeout(tryClick, 100);
+      else if (clean(input) === cmd) pressEnter(input);
+    };
+    setTimeout(tryClick, 60);
   }
 
   // ---------- вид: плашки как на стриме ----------
