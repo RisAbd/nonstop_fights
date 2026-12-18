@@ -20,15 +20,22 @@
     user = (user || "").toLowerCase();
     let m;
     if (user === CH) {
-      if ((m = text.match(new RegExp(`@?${me}\\b.*кд на !драка ещё (\\d+) мин`, "i")))) st.fightCd = Math.max(st.fightCd, t + (+m[1]) * 60e3 + 30e3);
+      // «кд ещё N мин» — бот округляет вверх, так что это верхняя граница; точное время (от своей !драка) не трогаем,
+      // если оно в эту минуту попадает, иначе верим боту
+      if ((m = text.match(new RegExp(`@?${me}\\b.*кд на !драка ещё (\\d+) мин`, "i")))) { const hi = t + (+m[1]) * 60e3; if (!(st.fightCd > hi - 60e3 && st.fightCd <= hi)) st.fightCd = hi; }
       else if (new RegExp(`${me} готов выскочить`, "i").test(text)) st.fightCd = Math.max(st.fightCd, t + FIGHT_CD);
+      else if (new RegExp(`@${me}\\b.*соперника не нашлось.*откат не списан`, "i").test(text)) st.fightCd = 0;
       if ((m = text.match(new RegExp(`@${me}, (\\S+) предлагает выскочить по разам`, "i")))) { st.duelUntil = t + DUEL; st.duelFrom = m[1]; }
       if (new RegExp(`${me}.*(вызов сгорел|не вышел)|@${me}.*тебе никто не кидал`, "i").test(text)) st.duelUntil = 0;
-      if ((m = text.match(/Сбор на стримера!.*пишите !босс в течение (\d+)\s*с/i))) { st.bossGather = t + (+m[1]) * 1000; st.bossJoined = 0; st.bossRest = 0; }
-      else if (/Стример снова на районе!.*!босс/i.test(text)) { st.bossGather = t + GATHER; st.bossJoined = 0; st.bossRest = 0; }
-      if ((m = text.match(/стример отдыхает ещё (\d+) мин/i))) { st.bossRest = t + (+m[1]) * 60e3; st.bossGather = 0; }
+      if ((m = text.match(/Сбор на стримера!.*пишите !босс в течение (\d+)\s*с/i))) {
+        st.bossGather = t + (+m[1]) * 1000; st.bossRest = 0;
+        st.bossJoined = new RegExp(`@${me} зовёт`, "i").test(text) ? t : 0;   // позвал сам — уже в толпе
+      } else if (/Стример снова на районе!/i.test(text)) { st.bossGather = 0; st.bossRest = 0; st.bossJoined = 0; }   // отдых кончился, сбора ещё нет
+      if ((m = text.match(/стример отдыхает ещё (\d+) мин/i))) {   // тоже округлено вверх
+        const hi = t + (+m[1]) * 60e3; if (!(st.bossRest > hi - 60e3 && st.bossRest <= hi)) st.bossRest = hi; st.bossGather = 0;
+      }
       if (/Толпа из \d+ чел\. идёт на стримера/i.test(text)) {   // бой ~10 с, потом отдых ~45 мин (уточнит «отдыхает ещё N мин»)
-        st.bossGather = 0; st.bossRest = Math.max(st.bossRest, t + BOSS_REST);
+        st.bossGather = 0; st.bossRest = t + BOSS_REST;   // по чату ровно 45:00 от «Толпа…» до «снова на районе»
         if (new RegExp(`\\b${me}\\b`, "i").test(text)) st.bossJoined = t;
       }
       if (/стримера уже вызвали/i.test(text) && new RegExp(`@${me}`, "i").test(text)) st.bossJoined = t;
@@ -37,8 +44,11 @@
         if (rows.length) st.table = { t, season: +m[1], rows };
       }
     } else if (user === ME) {
-      if (/^!го\b/i.test(text)) st.duelUntil = 0;
-      if (/^!босс\b/i.test(text) && st.bossGather > t) st.bossJoined = t;
+      // бот часто молчит, когда драка состоялась сразу (соперник уже ждал) — считаем её от своей команды;
+      // не вышло — бот ответит «кд ещё N мин» или «соперника не нашлось», и таймер поправится
+      if (/^!драка(?=\s|$)/i.test(text) && !(st.fightCd > t)) st.fightCd = t + FIGHT_CD;
+      if (/^!го(?=\s|$)/i.test(text)) st.duelUntil = 0;   // (?=\s|$), а не \b: \b в JS после кириллицы не срабатывает
+      if (/^!босс(?=\s|$)/i.test(text) && st.bossGather > t) st.bossJoined = t;
     }
   }
 
@@ -123,6 +133,8 @@
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
+  #nons-buttons .nb.gather{animation:nbgather 1.6s ease-in-out infinite}
+  @keyframes nbgather{50%{border-color:#f3c052;background:#4d3721;box-shadow:0 0 8px 1px rgba(243,192,82,.55)}}
   @keyframes nbpulse{50%{box-shadow:0 0 10px 2px rgba(243,192,82,.85)}}
   #nons-buttons .note{display:none}
   #nons-buttons .tbl{position:relative;flex:none;align-self:center;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;
@@ -196,10 +208,10 @@
     panel.classList.remove("top");
     if (panel.previousElementSibling !== row) row.after(panel);
   }
-  function paint(id, { off, hot, label, title, hide }) {
+  function paint(id, { off, hot, gather, label, title, hide }) {
     const b = B[id]; if (!b) return;
     b.style.display = hide ? "none" : "";
-    b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot);
+    b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather);
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
@@ -209,10 +221,9 @@
     const t = now();
     paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота)" } : { label: "Готова" });
     paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
-    const joined = st.bossJoined && st.bossJoined > st.bossGather - GATHER - 1000;
-    if (st.bossGather > t && !joined) paint("boss", { hot: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса" });
-    else if (st.bossGather > t && joined) paint("boss", { off: true, label: "В толпе" });
-    else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "стример отдыхает" });
+    if (st.bossGather > t && !st.bossJoined) paint("boss", { gather: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса — жми, чтобы присоединиться" });
+    else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });
+    else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "до появления стримера" });
     else paint("boss", { label: "Готов" });
     if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
   }
