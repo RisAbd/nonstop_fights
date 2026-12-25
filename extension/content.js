@@ -43,7 +43,8 @@
   function duelDone(a, b, t) {   // дуэль состоялась — у обоих откат
     for (const x of [a, b]) if (x) { st.ucd[x] = Math.max(st.ucd[x] || 0, t + DUEL_CD); if (x === ME) st.myDuelCd = Math.max(st.myDuelCd, t + DUEL_CD); }
   }
-  function onLine(user, text, t, disp) {
+  // approx — строка из истории чата: время по метке «23:25», с точностью до минуты
+  function onLine(user, text, t, disp, approx) {
     user = (user || "").toLowerCase();
     let m;
     if (user && user !== ME && !BOTS.test(user)) st.users[user] = { n: disp || (st.users[user] || {}).n || user, t: Math.max(t, (st.users[user] || {}).t || 0) };
@@ -51,7 +52,10 @@
     if (user === CH) {
       st.lastBotAt = Math.max(st.lastBotAt, t);
       if (/Стример снова на районе!/i.test(text)) st.bossAvailAt = t;
-      if ((m = text.match(/Сбор на стримера!\s*@?(\w+)/i))) { st.bossGatherAt = t; st.crowd = [m[1].toLowerCase()]; }   // позвавший — первый в толпе
+      // 26.12: этот сбор уже известен по живой строке (точно до секунды) — строка истории с временем до минуты его не трогает,
+      // иначе после F5/обновления дополнения посреди сбора он «кончался» раньше времени
+      const sameGather = approx && /Сбор на стримера!/i.test(text) && st.bossGatherAt && Math.abs(st.bossGatherAt - t) < 60e3;
+      if (!sameGather && (m = text.match(/Сбор на стримера!\s*@?(\w+)/i))) { st.bossGatherAt = t; st.crowd = [m[1].toLowerCase()]; }   // позвавший — первый в толпе
       // дуэли (для кнопки «Дуэль»): кто кого вызвал, кто принял, у кого откат
       if ((m = text.match(/@(\w+):?, (\w+):? предлагает выскочить по разам/i))) st.offers[m[1].toLowerCase()] = { from: m[2].toLowerCase(), t };
       if ((m = text.match(/(\w+):? принял другую дуэль/i))) duelDone(m[1].toLowerCase(), null, t);
@@ -63,9 +67,9 @@
         if (st.lastFightAt && t - st.lastFightAt < 60e3 && st.prevFightAt != null) { st.lastFightAt = st.prevFightAt; st.prevFightAt = null; } }   // 26.12: на откате — боя не было
       else if (new RegExp(`${me} готов выскочить`, "i").test(text)) st.fightCd = Math.max(st.fightCd, t + FIGHT_CD);
       else if (new RegExp(`@${me}\\b.*соперника не нашлось.*откат не списан`, "i").test(text)) st.fightCd = 0;
-      if ((m = text.match(new RegExp(`@${me}, (\\S+) предлагает выскочить по разам`, "i")))) { st.duelUntil = t + DUEL; st.duelFrom = m[1]; }
+      if ((m = text.match(new RegExp(`@${me}, (\\S+) предлагает выскочить по разам`, "i"))) && !(approx && st.duelFrom === m[1] && Math.abs(st.duelUntil - DUEL - t) < 60e3)) { st.duelUntil = t + DUEL; st.duelFrom = m[1]; }
       if (new RegExp(`${me}.*(вызов сгорел|не вышел)|@${me}.*тебе никто не кидал`, "i").test(text)) st.duelUntil = 0;
-      if ((m = text.match(/Сбор на стримера!.*пишите !босс в течение (\d+)\s*с/i))) {
+      if (!sameGather && (m = text.match(/Сбор на стримера!.*пишите !босс в течение (\d+)\s*с/i))) {
         st.bossGather = t + (+m[1]) * 1000; st.bossRest = 0;
         st.bossJoined = new RegExp(`@${me} зовёт`, "i").test(text) ? t : 0;   // позвал сам — уже в толпе
       } else if (/Стример снова на районе!/i.test(text)) { st.bossGather = 0; st.bossRest = 0; st.bossJoined = 0; }   // отдых кончился, сбора ещё нет
@@ -111,10 +115,11 @@
     const body = line.querySelector("[data-a-target='chat-line-message-body'], .message") || line;
     const text = (body.innerText || body.textContent || "").replace(/\s+/g, " ").trim();
     if (!text) return;
-    const key = (u + "|" + text).slice(0, 200);
+    const tsEl = line.querySelector("[data-a-target='chat-timestamp'], .chat-line__timestamp");
+    const key = (u + "|" + text).slice(0, 200) + "|" + (tsEl ? tsEl.textContent.trim() : "");
     const disp = (line.querySelector(".chat-author__display-name")?.textContent || "").trim();
-    if (live) { onLine(u, text, now(), disp); }
-    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t, disp); } }
+    if (live) { if (tsEl) st.seen[key] = 1; onLine(u, text, now(), disp); }
+    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t, disp, true); } }
   }
   const LINE = ".chat-line__message, [data-a-target='chat-line-message']";
   function parseNode(n) {
