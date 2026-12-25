@@ -158,12 +158,15 @@
   // ---------- вид: плашки как на стриме ----------
   const css = `
   #nons-buttons{display:flex;gap:5px;padding:5px 10px 7px;background:transparent}
-  #nons-buttons .nb{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
+  #nons-buttons{flex-wrap:wrap;row-gap:6px}
+  /* 26.12: текст в кнопке не обрезать и шрифт не уменьшать — кнопка растёт под текст; не влезает ряд — переносится */
+  #nons-buttons:not(.top) .nb.go{flex-basis:100%}   /* узкое окно чата: «го» с ником — отдельной строкой сверху */
+  #nons-buttons .nb{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
     border-radius:8px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
     font:900 11.5px/1 "Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
     box-shadow:0 1px 3px rgba(0,0,0,.35)}
   #nons-buttons .nb:hover{filter:brightness(1.12)}
-  #nons-buttons .nb .lbl{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.35;padding:1px 0}
+  #nons-buttons .nb .lbl{flex:none;white-space:nowrap;line-height:1.35;padding:1px 0}
   #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:5px;font-weight:900;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
@@ -220,11 +223,10 @@
   #nons-duelpop .u.cd .s{color:#fbf3e8}
   #nons-duelpop .hint{opacity:.6;font-size:11px;margin-top:6px}
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
-  #nons-buttons.top .nb{flex:0 0 156px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
+  #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
-  #nons-buttons.top .nb.duel{flex:0 0 138px}
-  #nons-buttons.top .nb.go{flex:0 1 auto;max-width:240px}   /* «го» — по ширине ника */`;
+  #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
   const B = {};
   function flash(s) { if (note) { note.textContent = s; noteT = now() + 3500; } }
