@@ -171,12 +171,12 @@
   /* 26.12: текст в кнопке не обрезать и шрифт не уменьшать — кнопка растёт под текст; не влезает ряд — переносится */
   #nons-buttons:not(.top) .nb.go{flex-basis:100%}   /* узкое окно чата: «го» с ником — отдельной строкой сверху */
   #nons-buttons .nb{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
-    border-radius:8px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
+    border-radius:5px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
     font:800 11.5px/1 "Golos Text","Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
     box-shadow:0 1px 3px rgba(0,0,0,.35)}
   #nons-buttons .nb:hover{filter:brightness(1.12)}
   #nons-buttons .nb .lbl{flex:none;white-space:nowrap;line-height:1.35;padding:1px 0}
-  #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:5px;font-weight:800;color:#2a1d05;background:#f3c052}
+  #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:3px;font-weight:800;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
@@ -204,8 +204,8 @@
   /* жёлтые уголки-линии по углам (~10px по каждой стороне) — «эту кнопку можно поставить на автомат» (правый клик) */
   #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
   #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
-  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:1px;border:2px solid #ffd84a;border-radius:3px;pointer-events:none;z-index:2;
-    --lw:10px;--lh:5px;mask:linear-gradient(#000 0 0) top left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) top right/var(--lw) var(--lh) no-repeat,
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:0;border:2px solid #ffd84a;border-radius:3px;pointer-events:none;z-index:2;
+    --lw:10px;--lh:6px;mask:linear-gradient(#000 0 0) top left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) top right/var(--lw) var(--lh) no-repeat,
       linear-gradient(#000 0 0) bottom left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) bottom right/var(--lw) var(--lh) no-repeat}
   @keyframes nbspin{to{--nba:360deg}}
   #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
@@ -251,9 +251,9 @@
   #nons-duelpop .u.cd .s{color:#fbf3e8}
   #nons-duelpop .hint{opacity:.6;font-size:11px;margin-top:6px}
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
-  #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
-  #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
-  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{inset:2px;border-radius:3px;--lw:13px;--lh:7px}
+  #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:7px;font-size:14px;letter-spacing:0}
+  #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:4px}
+  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:4.5px;--lw:14px;--lh:8px}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
@@ -453,6 +453,7 @@
       T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
       `<div class="ft">${ago < 1 ? "только что" : ago + " мин назад"} · клик — обновить</div>`;
   }
+  let noHdrSince = 0;
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
     if (!panel) build();
@@ -460,6 +461,7 @@
     const hdr = document.querySelector("[data-target='channel-header-right']");
     const host = hdr && (hdr.closest(".metadata-layout__support") || hdr);
     if (host) {
+      noHdrSince = 0;
       panel.classList.add("top");
       if (!panel.classList.contains("abs") && panel.previousElementSibling !== host) host.after(panel);
       if (panel.classList.contains("abs")) { if (panel.parentElement !== host) host.append(panel); return; }
@@ -467,6 +469,12 @@
       const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
       if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
       return;
+    }
+    // 26.12: после F5 шапка канала появляется секунд через 5–8, а поле чата раньше — кнопки успевали встать в чат.
+    // На странице канала в чат — только если шапки нет долго (режим театра); пока грузится — не показываем.
+    if (!/^\/popout\//i.test(location.pathname)) {
+      if (!noHdrSince) noHdrSince = now();
+      if (now() - noHdrSince < 15e3) { if (panel.isConnected && !panel.classList.contains("top")) panel.remove(); return; }
     }
     const sendBtn = document.querySelector("[data-a-target='chat-send-button']");
     const row = sendBtn && (sendBtn.closest(".chat-input__buttons-container") || sendBtn.parentElement?.parentElement);
