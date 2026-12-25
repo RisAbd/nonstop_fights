@@ -57,6 +57,9 @@
     if (user && user !== CH && /^!драка(?=\s|$)/i.test(text) && waitFight && waitFight.who !== user && t - waitFight.t < 200e3) { fought(user, t); waitFight = null; }
     if (user === CH) {
       st.lastBotAt = Math.max(st.lastBotAt, t);
+      // 26.12: стримера уложили до конца эфира — бот пишет это только в ответ на !босс; кнопку гасим до следующего эфира
+      if (/стример в больнице до конца эфира/i.test(text)) st.bossDead = t;
+      if (/Сбор на стримера!|Стример снова на районе!/i.test(text)) st.bossDead = 0;
       if ((m = text.match(/^@?(\w+):? готов выскочить с любым/i))) { fought(m[1], t); waitFight = { who: m[1].toLowerCase(), t }; }
       if ((m = text.match(/^@?(\w+):? не дождался соперника.*выходит @?(\w+)/i))) { fought(m[1], t); fought(m[2], t); waitFight = null; }
       if ((m = text.match(/^@?(\w+):?,? 3 поражения подряд/i))) fought(m[1], t);
@@ -267,6 +270,7 @@
   #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:3px;font-weight:800;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
+  #nons-buttons .nb.dead{opacity:.6}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
   #nons-buttons .nb.auto.hot{animation:nbspin 2.2s linear infinite,nbpulse 1s ease-in-out infinite}
   /* сбор на босса — как плашка сбора на стриме: винный фон, «• 7 чел. • 0:15» золотом, полоска времени; пока не вписался — пульсирует */
@@ -411,7 +415,7 @@
     if (t - live.at > 120e3) { live.at = t;
       fetch("https://gql.twitch.tv/gql", { method: "POST", headers: { "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko", "Content-Type": "text/plain" },
         body: JSON.stringify({ query: `{user(login:"${CH}"){stream{id}}}` }) })
-        .then((r) => r.json()).then((j) => { live.v = !!(j.data && j.data.user && j.data.user.stream); }).catch(() => { live.v = null; });
+        .then((r) => r.json()).then((j) => { live.v = !!(j.data && j.data.user && j.data.user.stream); if (live.v === false && st.bossDead) st.bossDead = 0; }).catch(() => { live.v = null; });
     }
     if (live.v !== null) return live.v;
     if (document.querySelector(".live-time, [data-a-target='animated-channel-viewers-count']")) return true;
@@ -496,7 +500,8 @@
       // отсчёт — сразу от отправки: если свою строку в чате не увидим, не слать «!драка» каждую минуту
       if (t >= next && t - autoTry.fight > 60e3) { if (send("!драка", true)) { autoTry.fight = t; st.prevFightAt = st.lastFightAt; st.lastFightAt = t; save(); } }
     }
-    if (st.auto.boss.on && !st.bossJoined) {
+    if (st.bossDead && t - st.bossDead > 16 * 3600e3) st.bossDead = 0;   // на всякий случай: больше суток эфир не идёт
+    if (st.auto.boss.on && !st.bossJoined && !st.bossDead) {
       // сбор идёт, сам не в толпе — через 30 с после начала сбора вступить
       // повтор раз в 5 с, пока свой «!босс» не появится в чате (тогда «в толпе») или сбор не кончится
       if (st.bossGather > t && t - st.bossGatherAt >= 30e3) autoSend("boss", "!босс", t);
@@ -597,13 +602,14 @@
     const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
     if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
   }
-  function paint(id, { off, hot, gather, call, auto, label, title, hide, ext, bar }) {
+  function paint(id, { off, hot, gather, call, auto, dead, label, title, hide, ext, bar }) {
     const b = B[id]; if (!b) return;
     b.style.display = hide ? "none" : "";
     b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather); b.classList.toggle("call", !!call);
     const e = b.querySelector(".ext"); if (e) e.textContent = ext || "";
     const br = b.querySelector(".bar"); if (br) br.style.width = bar ? `calc((100% - 14px) * ${Math.max(0, Math.min(1, bar))})` : "0";
-    b.classList.toggle("auto", !!(auto || (id === "boss" && st.auto.boss.on)));
+    b.classList.toggle("auto", !dead && !!(auto || (id === "boss" && st.auto.boss.on)));   // в больнице — без огоньков
+    b.classList.toggle("dead", !!dead);
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
@@ -628,6 +634,7 @@
       paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
                                   : Object.assign(g, { call: true, label: "Сбор", title: "Сбор на босса" }));
     }
+    else if (st.bossDead) paint("boss", { off: true, dead: true, label: "🤕 В больнице", title: "Стример в больнице до конца эфира" });
     else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "Отдых стримера" });
     else paint("boss", { label: "Готов" });
     if (B.duel) {
