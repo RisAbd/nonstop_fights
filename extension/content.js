@@ -20,7 +20,7 @@
                              bossAutoDone: 0, lastBotAt: 0, descFightMin: 0, crowd: [] },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   // 26.12: настройки автоматики — в своём ключе. Раньше лежали в общем состоянии, и вторая вкладка nons
-  // (канал + окно чата) при сохранении затирала их своим старым; теперь пишутся только при изменении и подхватываются всеми вкладками
+  // при сохранении затирала их своим старым; теперь пишутся только при изменении и подхватываются всеми вкладками
   const AKEY = "nonsButtonsAuto:" + ME;
   const loadAuto = () => { try { const a = JSON.parse(localStorage.getItem(AKEY) || "null"); if (a && a.fight && a.boss) st.auto = a; } catch (e) {} };
   const saveAuto = () => localStorage.setItem(AKEY, JSON.stringify(st.auto));
@@ -34,7 +34,8 @@
     const { auto, ...rest } = st; localStorage.setItem(KEY, JSON.stringify(rest));
   };
   const now = () => Date.now();
-  const onChannel = () => new RegExp(`^/(popout/)?${CH}(/|$)`, "i").test(location.pathname);
+  // 26.12, хозяин: кнопки — только на странице канала, где идёт стрим (не в отдельном окне чата и не на /videos, /about…)
+  const onChannel = () => new RegExp(`^/${CH}/?$`, "i").test(location.pathname);
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const me = ME ? esc(ME) : "(?!x)x";   // не вошёл в Twitch — личные ответы бота не разбираем
 
@@ -169,7 +170,6 @@
   #nons-buttons{display:flex;gap:5px;padding:5px 10px 7px;background:transparent}
   #nons-buttons{flex-wrap:wrap;row-gap:6px}
   /* 26.12: текст в кнопке не обрезать и шрифт не уменьшать — кнопка растёт под текст; не влезает ряд — переносится */
-  #nons-buttons:not(.top) .nb.go{flex-basis:100%}   /* узкое окно чата: «го» с ником — отдельной строкой сверху */
   #nons-buttons .nb{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
     border-radius:5px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
     font:800 11.5px/1 "Golos Text","Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
@@ -319,7 +319,7 @@
     if (document.querySelector(".live-time, [data-a-target='animated-channel-viewers-count']")) return true;
     return t - st.lastBotAt < 20 * 60e3;
   }
-  // nons открыт в двух вкладках (канал + окно чата) — автоматика работает только в одной
+  // nons открыт в двух вкладках — автоматика работает только в одной
   const LOCK = "nonsAuto:" + ME;
   function autoLeader(t) {
     let l = {}; try { l = JSON.parse(localStorage.getItem(LOCK) || "{}"); } catch (e) {}
@@ -456,34 +456,19 @@
       T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
       `<div class="ft">${ago < 1 ? "только что" : ago + " мин назад"} · клик — обновить</div>`;
   }
-  let noHdrSince = 0;
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
     if (!panel) build();
-    // 16.12, хозяин: на странице канала — под кнопками Subscribe/Gift/Bits (справа, в линию); во всплывающем чате — под кнопками чата
+    // 16.12, хозяин: под кнопками Subscribe/Gift/Bits (справа, в линию). Шапки нет (грузится, режим театра) — кнопок нет; в чат не ставим никогда
     const hdr = document.querySelector("[data-target='channel-header-right']");
     const host = hdr && (hdr.closest(".metadata-layout__support") || hdr);
-    if (host) {
-      noHdrSince = 0;
-      panel.classList.add("top");
-      if (!panel.classList.contains("abs") && panel.previousElementSibling !== host) host.after(panel);
-      if (panel.classList.contains("abs")) { if (panel.parentElement !== host) host.append(panel); return; }
-      // офлайн-раскладка Twitch ставит соседа в строку, а не под кнопки — тогда вешаем панель под кнопками поверх
-      const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
-      if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
-      return;
-    }
-    // 26.12: после F5 шапка канала появляется секунд через 5–8, а поле чата раньше — кнопки успевали встать в чат.
-    // На странице канала в чат — только если шапки нет долго (режим театра); пока грузится — не показываем.
-    if (!/^\/popout\//i.test(location.pathname)) {
-      if (!noHdrSince) noHdrSince = now();
-      if (now() - noHdrSince < 15e3) { if (panel.isConnected && !panel.classList.contains("top")) panel.remove(); return; }
-    }
-    const sendBtn = document.querySelector("[data-a-target='chat-send-button']");
-    const row = sendBtn && (sendBtn.closest(".chat-input__buttons-container") || sendBtn.parentElement?.parentElement);
-    if (!row) return;
-    panel.classList.remove("top");
-    if (panel.previousElementSibling !== row) row.after(panel);
+    if (!host) { if (panel.isConnected) panel.remove(); return; }
+    panel.classList.add("top");
+    if (!panel.classList.contains("abs") && panel.previousElementSibling !== host) host.after(panel);
+    if (panel.classList.contains("abs")) { if (panel.parentElement !== host) host.append(panel); return; }
+    // офлайн-раскладка Twitch ставит соседа в строку, а не под кнопки — тогда вешаем панель под кнопками поверх
+    const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
+    if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
   }
   function paint(id, { off, hot, gather, call, auto, label, title, hide, ext, bar }) {
     const b = B[id]; if (!b) return;
