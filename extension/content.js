@@ -17,7 +17,7 @@
   const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null,
                              users: {}, ucd: {}, myDuelCd: 0, offers: {},
                              auto: { fight: { on: false, min: 0 }, boss: { on: false } }, lastFightAt: 0, bossAvailAt: 0, bossGatherAt: 0,
-                             bossAutoDone: 0, lastBotAt: 0, descFightMin: 0 },
+                             bossAutoDone: 0, lastBotAt: 0, descFightMin: 0, crowd: [] },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   // 26.12: настройки автоматики — в своём ключе. Раньше лежали в общем состоянии, и вторая вкладка nons
   // (канал + окно чата) при сохранении затирала их своим старым; теперь пишутся только при изменении и подхватываются всеми вкладками
@@ -46,10 +46,11 @@
     user = (user || "").toLowerCase();
     let m;
     if (user && user !== ME && !BOTS.test(user)) st.users[user] = { n: disp || (st.users[user] || {}).n || user, t: Math.max(t, (st.users[user] || {}).t || 0) };
+    if (user && user !== CH && /^!босс(?=\s|$)/i.test(text) && st.bossGather > t && !st.crowd.includes(user)) st.crowd.push(user);   // в толпе на сборе
     if (user === CH) {
       st.lastBotAt = Math.max(st.lastBotAt, t);
       if (/Стример снова на районе!/i.test(text)) st.bossAvailAt = t;
-      if (/Сбор на стримера!/i.test(text)) st.bossGatherAt = t;
+      if ((m = text.match(/Сбор на стримера!\s*@?(\w+)/i))) { st.bossGatherAt = t; st.crowd = [m[1].toLowerCase()]; }   // позвавший — первый в толпе
       // дуэли (для кнопки «Дуэль»): кто кого вызвал, кто принял, у кого откат
       if ((m = text.match(/@(\w+):?, (\w+):? предлагает выскочить по разам/i))) st.offers[m[1].toLowerCase()] = { from: m[2].toLowerCase(), t };
       if ((m = text.match(/(\w+):? принял другую дуэль/i))) duelDone(m[1].toLowerCase(), null, t);
@@ -179,21 +180,27 @@
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
-  #nons-buttons .nb.gather{background:#8a3414;border-color:#f3c052;animation:nbgather 1.6s ease-in-out infinite}   /* сбор на босса — «жми!» */
-  @keyframes nbgather{50%{background:#b2461b;box-shadow:0 0 10px 2px rgba(243,192,82,.6)}}
+  /* сбор на босса — как плашка сбора на стриме: винный фон, «• 7 чел. • 0:15» золотом, полоска времени; пока не вписался — пульсирует */
+  #nons-buttons .nb.gather{--bg:#5c1d25;background:var(--bg);border-color:#d9c8c5;justify-content:flex-start}
+  #nons-buttons .nb.call{animation:nbgather 1.6s ease-in-out infinite}
+  @keyframes nbgather{50%{filter:brightness(1.18)}}
+  #nons-buttons .nb .ext{flex:none;color:#f3c052;white-space:nowrap}
+  #nons-buttons .nb .ext:empty{display:none}
+  #nons-buttons .nb.boss > .bar{position:absolute;left:7px;bottom:1px;height:2px;width:0;border-radius:1px;background:#f3c052;pointer-events:none;z-index:1}
   /* автокаст (как у питомца в WoW): по рамке бегут два золотых огонька */
   @property --nba{syntax:"<angle>";inherits:false;initial-value:0deg}
-  #nons-buttons .nb.auto:not(.gather){border-color:transparent;
-    background:linear-gradient(#3a2a1b,#3a2a1b) padding-box,
+  #nons-buttons .nb.auto{border-color:transparent;
+    background:linear-gradient(var(--bg,#3a2a1b),var(--bg,#3a2a1b)) padding-box,
       conic-gradient(from var(--nba),#8a7560 0deg,#ffe08a 28deg,#fff8dc 36deg,#ffe08a 44deg,#8a7560 80deg 180deg,#ffe08a 208deg,#fff8dc 216deg,#ffe08a 224deg,#8a7560 260deg) border-box;
     animation:nbspin 2.2s linear infinite;position:relative;overflow:hidden}
   /* 26.12: свечение не наружу (выглядело как «нажми меня»), а внутрь — белое, ~4px от рамки, бежит вместе с огоньками */
-  #nons-buttons .nb.auto:not(.gather)::after{content:"";position:absolute;inset:0;pointer-events:none;
+  #nons-buttons .nb.auto::after{content:"";position:absolute;inset:0;pointer-events:none;
     background:conic-gradient(from var(--nba),transparent 0deg 10deg,rgba(255,255,255,.9) 36deg,transparent 62deg 190deg,rgba(255,255,255,.9) 216deg,transparent 242deg);
     mask:linear-gradient(to bottom,#000,transparent 4px),linear-gradient(to top,#000,transparent 4px),
       linear-gradient(to right,#000,transparent 4px),linear-gradient(to left,#000,transparent 4px);
     animation:nbspin 2.2s linear infinite}
-  #nons-buttons .nb.auto:not(.gather) > *{position:relative;z-index:1}
+  #nons-buttons .nb.auto > *{position:relative;z-index:1}
+  #nons-buttons .nb.auto.call{animation:nbspin 2.2s linear infinite,nbgather 1.6s ease-in-out infinite}   /* автобосс на сборе: огоньки не пропадают */
   /* жёлтые уголки-линии по углам (~10px по каждой стороне) — «эту кнопку можно поставить на автомат» (правый клик) */
   #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
   #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
@@ -256,7 +263,7 @@
   function mk(id, cls, cmd) {
     const b = document.createElement("div");
     b.className = "nb " + cls;
-    b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>`;
+    b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>` + (id === "boss" ? '<span class="ext"></span><span class="bar"></span>' : "");
     b.addEventListener("click", () => { if (!b.classList.contains("off")) send(cmd); });
     if (id === "fight" || id === "boss")   // 26.12: правый клик — настройка автоматики (как автокаст в WoW)
       b.addEventListener("contextmenu", (e) => { e.preventDefault(); openAuto(id, b); });
@@ -467,10 +474,12 @@
     panel.classList.remove("top");
     if (panel.previousElementSibling !== row) row.after(panel);
   }
-  function paint(id, { off, hot, gather, auto, label, title, hide }) {
+  function paint(id, { off, hot, gather, call, auto, label, title, hide, ext, bar }) {
     const b = B[id]; if (!b) return;
     b.style.display = hide ? "none" : "";
-    b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather);
+    b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather); b.classList.toggle("call", !!call);
+    const e = b.querySelector(".ext"); if (e) e.textContent = ext || "";
+    const br = b.querySelector(".bar"); if (br) br.style.width = bar ? `calc((100% - 14px) * ${Math.max(0, Math.min(1, bar))})` : "0";
     b.classList.toggle("auto", !!(auto || (id === "boss" && st.auto.boss.on)));
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
@@ -489,8 +498,11 @@
                                    : { auto: A, label: "Готова", title: tip });
     }
     paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
-    if (st.bossGather > t && !st.bossJoined) paint("boss", { gather: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса — жми, чтобы присоединиться" });
-    else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });
+    if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
+      const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
+      paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "ты в толпе — ждём конца сбора" })
+                                  : Object.assign(g, { call: true, label: "Сбор", title: "идёт сбор на босса — жми, чтобы присоединиться" }));
+    }
     else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "до появления стримера" });
     else paint("boss", { label: "Готов" });
     if (B.duel) {
