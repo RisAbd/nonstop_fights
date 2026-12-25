@@ -157,26 +157,93 @@
     for (const type of ["keydown", "keypress", "keyup"])
       input.dispatchEvent(new KeyboardEvent(type, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
   }
-  function send(cmd) {
+  // 26.12: черновик в поле чата. Поле Twitch — редактор Slate: команды браузера (delete, selectAll) его не очищают,
+  // а сам редактор — да. Он живёт в коде страницы, поэтому туда ставится маленький мост: событие nb-draft →
+  // «take» (забрать текст и очистить поле) или «put:текст» (дописать в конец), ответ — в data-атрибутах поля.
+  (() => {
+    if (document.getElementById("nons-draft-bridge")) return;
+    const sc = document.createElement("script"); sc.id = "nons-draft-bridge";
+    sc.textContent = `(() => { if (window.__nbDraft) return; window.__nbDraft = 1;
+      const ed = (i) => { const k = Object.keys(i).find((k) => k.startsWith("__reactFiber")); let f = i[k];
+        for (let d = 0; f && d < 60; d++, f = f.return) { const pr = f.memoizedProps || {};
+          for (const v of Object.values(pr)) if (v && typeof v === "object" && typeof v.insertText === "function" && typeof v.apply === "function" && Array.isArray(v.children)) return v; }
+        return null; };
+      document.addEventListener("nb-draft", (e) => { const i = document.querySelector("[data-a-target='chat-input']"); if (!i) return;
+        const E = ed(i); if (!E) { i.dataset.nbRes = "no"; return; }
+        try { const all = { anchor: E.start([]), focus: E.end([]) };
+          if (e.detail === "take") { i.dataset.nbDraft = E.string([]); E.delete({ at: all }); }
+          else if (String(e.detail).startsWith("put:")) { E.select(E.end([])); E.insertText(String(e.detail).slice(4)); }
+          i.dataset.nbRes = "ok"; } catch (x) { i.dataset.nbRes = "err"; } });
+    })();`;
+    (document.head || document.documentElement).append(sc);
+  })();
+  const draftOp = (input, op) => { delete input.dataset.nbRes; document.dispatchEvent(new CustomEvent("nb-draft", { detail: op })); return input.dataset.nbRes === "ok"; };
+  // печатает ли хозяин сейчас: поле в фокусе и клавиши нажимались последние 10 с
+  let typedAt = 0;
+  document.addEventListener("keydown", (e) => { if (e.target.closest?.("[data-a-target='chat-input']")) typedAt = Date.now(); }, true);
+  const typing = (input) => (document.activeElement === input || input.contains(document.activeElement)) && Date.now() - typedAt < 10e3;
+
+  // ---------- отправка напрямую в чат Twitch (IRC по WebSocket), мимо поля ввода ----------
+  // 26.12, хозяин: «нельзя ли напрямую, чтобы вообще с текстовым полем не работать». Своё соединение с чатом от его
+  // имени (сессия Twitch из cookie auth-token, как у веб-клиента) — команда уходит сразу, черновик в поле не трогается.
+  // Нет сессии или соединения — запасной путь через поле ввода (ниже).
+  const IRC = { ws: null, ready: false, retryAt: 0, failed: 0 };
+  const authToken = () => { try { return decodeURIComponent((document.cookie.match(/(?:^|;\s*)auth-token=([^;]+)/) || [])[1] || ""); } catch (e) { return ""; } };
+  function ircKeep(t) {   // держать соединение, пока открыта страница канала
+    if (IRC.ws || !ME || t < IRC.retryAt) return;
+    const tk = authToken(); if (!tk) { IRC.retryAt = t + 60e3; return; }
+    let ws; try { ws = new WebSocket("wss://irc-ws.chat.twitch.tv/"); } catch (e) { IRC.retryAt = t + 30e3; return; }
+    IRC.ws = ws; IRC.ready = false;
+    ws.onopen = () => { ws.send("CAP REQ :twitch.tv/tags twitch.tv/commands"); ws.send("PASS oauth:" + tk); ws.send("NICK " + ME); ws.send("JOIN #" + CH); };
+    ws.onmessage = (e) => {
+      for (const ln of String(e.data).split("\r\n")) {
+        if (ln.startsWith("PING")) ws.send("PONG" + ln.slice(4));
+        else if (/ (USERSTATE|ROOMSTATE) #/.test(ln)) { IRC.ready = true; IRC.failed = 0; }
+        else if (/ NOTICE \* :(Login authentication failed|Improperly formatted auth)/i.test(ln)) { IRC.failed = 9; ws.close(); }
+      }
+    };
+    ws.onclose = () => { IRC.ws = null; IRC.ready = false; IRC.failed++; IRC.retryAt = Date.now() + Math.min(300e3, 5e3 * 2 ** Math.min(IRC.failed, 6)); };
+  }
+  const ircSend = (text) => { if (!IRC.ready || !IRC.ws || IRC.ws.readyState !== 1) return false; IRC.ws.send(`PRIVMSG #${CH} :${text}`); return true; };
+
+  // auto — команду шлёт автоматика. 26.12: автоответ на дуэль не ушёл, пока хозяин набирал своё сообщение. Теперь:
+  // в поле остался текст, а хозяин не печатает — текст убирается, команда уходит, текст возвращается.
+  // Печатает — его не трогаем; автоматика пробует снова через 2 с. Возвращает true, если команда пошла на отправку.
+  function send(cmd, auto) {
+    if (ircSend(cmd)) return true;   // напрямую в чат — поле ввода не нужно
     const input = document.querySelector("[data-a-target='chat-input']");
-    if (!input) return flash("Нет поля ввода чата");
-    const before = clean(input);
-    if (before && before !== cmd) return flash("Поле ввода не пустое");
+    if (!input) { if (!auto) flash("Нет поля ввода чата"); return false; }
+    let before = clean(input), draft = "";
+    if (before && before !== cmd) {
+      if (typing(input)) { if (!auto) flash("Ты печатаешь в чате"); return false; }
+      // забрать черновик через редактор; поле на экране обновится чуть позже — по DOM сразу не проверять (иначе черновик терялся)
+      if (!draftOp(input, "take")) { if (!auto) flash("Поле ввода не пустое"); return false; }
+      draft = input.dataset.nbDraft || ""; before = "";
+    }
+    const restore = () => { if (!draft) return; const d = draft; draft = "";
+      let n = 0; const w = () => { if (!clean(input) || ++n > 20) { if (clean(input) === cmd || !clean(input)) { draftOp(input, "take"); draftOp(input, "put:" + d); } } else setTimeout(w, 150); }; w(); };
     input.focus();
     const typed = /@\S+$/.test(cmd) ? cmd + " " : cmd;   // 26.12: «@ник» без пробела держит открытой подсказку ников Twitch — первый клик не отправлялся
     if (!before) {   // если команда уже стоит в поле (прошлый клик не отправился) — просто отправить её
-      if (input.isContentEditable) document.execCommand("insertText", false, typed);   // вчера так работало; beforeinput Slate глотает без вставки
+      if (draft && draftOp(input, "put:" + typed)) {}   // черновик забран через редактор — команду туда же, тем же путём
+      else if (input.isContentEditable) document.execCommand("insertText", false, typed);   // вчера так работало; beforeinput Slate глотает без вставки
       else { input.value = typed; input.dispatchEvent(new Event("input", { bubbles: true })); }
     }
     let tries = 0;
     const tryClick = () => {
       const btn = document.querySelector("[data-a-target='chat-send-button']");
       const ready = clean(input) === cmd && btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true";
-      if (ready) { btn.click(); setTimeout(() => { if (clean(input) === cmd) pressEnter(input); }, 600); return; }
+      if (ready) { btn.click(); setTimeout(() => { if (clean(input) === cmd) pressEnter(input); setTimeout(restore, 300); }, 600); return; }
       if (++tries < 15) setTimeout(tryClick, 100);
-      else if (clean(input) === cmd) pressEnter(input);
+      else { if (clean(input) === cmd) pressEnter(input); setTimeout(restore, 900); }
     };
     setTimeout(tryClick, 60);
+    return true;
+  }
+  // автоматика: отправить и повторять — через 2 с, если поле занято твоим текстом; через 5 с, если отправили, а своей строки в чате нет
+  function autoSend(key, cmd, t) {
+    if (t < autoTry[key]) return;
+    autoTry[key] = t + (send(cmd, true) ? 5e3 : 2e3);
   }
 
   // ---------- вид: плашки как на стриме ----------
@@ -349,7 +416,7 @@
     if (l.gen && l.gen !== GEN && t - l.t < 5e3) return false;
     localStorage.setItem(LOCK, JSON.stringify({ gen: GEN, t })); return true;
   }
-  let apop, autoTry = { fight: 0, boss: 0 };
+  let apop, autoTry = { fight: 0, boss: 0, duel: 0 };
   function openAuto(id, b) {
     if (!apop) { apop = document.createElement("div"); apop.id = "nons-autopop"; apop.dataset.gen = GEN; document.body.append(apop);
       document.addEventListener("mousedown", (e) => { if (apop.classList.contains("open") && !apop.contains(e.target) && !e.target.closest("#nons-buttons")) apop.classList.remove("open"); }); }
@@ -413,19 +480,21 @@
   function autoStep(t) {
     if (!(st.auto.fight.on || st.auto.boss.on || st.auto.duel.on) || !autoLeader(t) || !liveNow()) return;
     // 26.12: автоответ на дуэль — тебя вызвали, а ты за 30 с сам не ответил: «!го» (сами никого не вызываем)
-    if (st.auto.duel.on && st.duelUntil > t && t - (st.duelUntil - DUEL) >= duelDelay() * 1e3 && st.duelAutoDone !== st.duelUntil) { st.duelAutoDone = st.duelUntil; send("!го"); }
+    // повтор раз в 5 с, пока свой «!го» не появится в чате (тогда вызов снят) или вызов не сгорит
+    if (st.auto.duel.on && st.duelUntil > t && t - (st.duelUntil - DUEL) >= duelDelay() * 1e3) autoSend("duel", "!го", t);
     const F = st.auto.fight;
     if (F.on) {
       const next = Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd);
       // отсчёт — сразу от отправки: если свою строку в чате не увидим, не слать «!драка» каждую минуту
-      if (t >= next && t - autoTry.fight > 60e3) { autoTry.fight = t; st.prevFightAt = st.lastFightAt; st.lastFightAt = t; save(); send("!драка"); }
+      if (t >= next && t - autoTry.fight > 60e3) { if (send("!драка", true)) { autoTry.fight = t; st.prevFightAt = st.lastFightAt; st.lastFightAt = t; save(); } }
     }
     if (st.auto.boss.on && !st.bossJoined) {
       // сбор идёт, сам не в толпе — через 30 с после начала сбора вступить
-      if (st.bossGather > t && t - st.bossGatherAt >= 30e3 && st.bossAutoDone !== st.bossGatherAt) { st.bossAutoDone = st.bossGatherAt; send("!босс"); }
+      // повтор раз в 5 с, пока свой «!босс» не появится в чате (тогда «в толпе») или сбор не кончится
+      if (st.bossGather > t && t - st.bossGatherAt >= 30e3) autoSend("boss", "!босс", t);
       // стример свободен уже минуту (свежо — не старше 10 мин), сбора нет — позвать самому
       else if (!(st.bossGather > t) && !(st.bossRest > t) && st.bossAvailAt > st.bossGatherAt && t - st.bossAvailAt >= 60e3 &&
-               t - st.bossAvailAt < 10 * 60e3 && st.bossAutoDone !== st.bossAvailAt) { st.bossAutoDone = st.bossAvailAt; send("!босс"); }
+               t - st.bossAvailAt < 10 * 60e3 && st.bossAutoDone !== st.bossAvailAt) { if (send("!босс", true)) st.bossAutoDone = st.bossAvailAt; }
     }
   }
   const duelDelay = () => Math.min(50, Math.max(10, st.auto.duel.delay || 30));   // 26.12: через сколько секунд автоответ (ползунок 10–50, по умолчанию 30)
@@ -529,7 +598,10 @@
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
-    if (!alive()) { clearInterval(timer); panel?.remove(); dpop?.remove(); apop?.remove(); return; }   // поставлена новая версия — эта копия уходит
+    if (alive() && onChannel()) ircKeep(Date.now());
+    else if (IRC.ws && !onChannel()) IRC.ws.close();   // ушёл со страницы канала — соединение не держим
+    if (panel) panel.dataset.irc = IRC.ready ? "on" : "off";   // для проверки: команды идут напрямую или через поле
+    if (!alive()) { try { IRC.ws && IRC.ws.close(); } catch (e) {} clearInterval(timer); panel?.remove(); dpop?.remove(); apop?.remove(); return; }   // поставлена новая версия — эта копия уходит
     if (!historyDone && onChannel()) readHistory();
     place();
     if (!panel || !panel.isConnected) return;
