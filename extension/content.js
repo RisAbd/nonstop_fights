@@ -274,9 +274,13 @@
     const b = document.createElement("div");
     b.className = "nb " + cls;
     b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>` + (id === "boss" ? '<span class="ext"></span><span class="bar"></span>' : "");
-    b.addEventListener("click", () => { if (!b.classList.contains("off")) send(cmd); });
-    if (id === "fight" || id === "boss")   // 26.12: правый клик — настройка автоматики (как автокаст в WoW)
-      b.addEventListener("contextmenu", (e) => { e.preventDefault(); openAuto(id, b); });
+    const autoable = id === "fight" || id === "boss";
+    // 26.12: как автокаст в WoW — правый клик включает/выключает автоматику сразу, Ctrl+клик — её настройки
+    b.addEventListener("click", (e) => {
+      if (autoable && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openAuto(id, b); return; }
+      if (!b.classList.contains("off")) send(cmd);
+    });
+    if (autoable) b.addEventListener("contextmenu", (e) => { e.preventDefault(); toggleAuto(id); });
     B[id] = b; return b;
   }
   function build() {
@@ -351,7 +355,7 @@
       const start = () => {
         const n = Math.round(+inp.value);
         if (!(n >= MIN_AUTO)) { inp.classList.add("bad"); err.textContent = `Минимум ${MIN_AUTO} мин`; return; }
-        st.auto.fight = { on: true, min: n }; saveAuto(); apop.classList.remove("open"); flash(`Автодраки: каждые ${n} мин`);
+        st.auto.fight = { on: true, min: n }; saveAuto(); apop.classList.remove("open"); flash(`Автодраки: каждые ${n} мин`); tick();
       };
       apop.querySelector(".go").onclick = start;
       inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") start(); if (e.key === "Escape") apop.classList.remove("open"); });
@@ -362,10 +366,19 @@
       apop.innerHTML = `<div class="hd">Автобосс</div>
         <div class="txt">Вступает в сбор через 30 с.<br>Если после появления стримера сбора нет 1 мин, начинает сам.</div>
         <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
-      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автобосс включён"); };
+      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автобосс включён"); tick(); };
     }
-    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "Автодраки выключены" : "Автобосс выключен"); };
+    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "Автодраки выключены" : "Автобосс выключен"); tick(); };
     apop.dataset.id = id; apop.classList.add("open"); autoInfo(now());
+  }
+  function toggleAuto(id) {
+    const A = st.auto[id];
+    if (id === "fight") st.auto.fight = { on: !A.on, min: A.min || fightDefault() };
+    else st.auto.boss = { on: !A.on };
+    saveAuto(); apop?.classList.remove("open");
+    flash(id === "fight" ? (st.auto.fight.on ? `Автодраки: каждые ${st.auto.fight.min} мин` : "Автодраки выключены")
+                         : (st.auto.boss.on ? "Автобосс включён" : "Автобосс выключен"));
+    tick();
   }
   const hhmm = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   function autoInfo(t) {   // живая строка в окне автодраки: от какой драки считаем и когда следующая
