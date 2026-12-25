@@ -254,6 +254,9 @@
   #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:7px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:4px}
   #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:4.5px;--lw:14px;--lh:8px}
+  /* 26.12: пока автоматика выключена — уголки еле видны (не рекламировать), включена — в полную силу */
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{opacity:.4;transition:opacity .3s}
+  #nons-buttons .nb.fight.auto::before,#nons-buttons .nb.boss.auto::before{opacity:1}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
