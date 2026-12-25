@@ -3,6 +3,11 @@
 // Состояние — по ответам бота nons_t0p в чате; таймеры хранятся в localStorage (переживают F5).
 // Вид — как плашки на его стриме: тёмная плашка со светлой рамкой, справа команда цветным значком.
 (() => {
+  // 26.12: при переустановке дополнения старый скрипт в открытой вкладке продолжает жить и держит свой ряд кнопок —
+  // у каждого запуска своё «поколение»; старые видят чужое поколение и сами гасятся, а их ряд прячется стилем.
+  const GEN = Math.random().toString(36).slice(2);
+  document.documentElement.dataset.nbGen = GEN;
+  const alive = () => document.documentElement.dataset.nbGen === GEN;
   const CH = "nons_t0p";
   const ME = ((document.cookie.match(/(?:^|;\s*)login=([^;]+)/) || [])[1] || "").toLowerCase();   // ник вошедшего в Twitch (cookie login)
   const KEY = "nonsButtons:" + ME;
@@ -110,7 +115,7 @@
     const keys = Object.keys(st.seen); if (keys.length > 300) st.seen = Object.fromEntries(keys.slice(-300).map((k) => [k, 1]));
     save();
   }
-  new MutationObserver((ms) => { if (!onChannel() || !historyDone) return; for (const m of ms) for (const n of m.addedNodes) parseNode(n); })
+  new MutationObserver((ms) => { if (!alive() || !onChannel() || !historyDone) return; for (const m of ms) for (const n of m.addedNodes) parseNode(n); })
     .observe(document.documentElement, { childList: true, subtree: true });
 
   // ---------- отправка по клику ----------
@@ -128,9 +133,10 @@
     const before = clean(input);
     if (before && before !== cmd) return flash("в поле ввода уже есть текст — очисти его");
     input.focus();
+    const typed = /@\S+$/.test(cmd) ? cmd + " " : cmd;   // 26.12: «@ник» без пробела держит открытой подсказку ников Twitch — первый клик не отправлялся
     if (!before) {   // если команда уже стоит в поле (прошлый клик не отправился) — просто отправить её
-      if (input.isContentEditable) document.execCommand("insertText", false, cmd);   // вчера так работало; beforeinput Slate глотает без вставки
-      else { input.value = cmd; input.dispatchEvent(new Event("input", { bubbles: true })); }
+      if (input.isContentEditable) document.execCommand("insertText", false, typed);   // вчера так работало; beforeinput Slate глотает без вставки
+      else { input.value = typed; input.dispatchEvent(new Event("input", { bubbles: true })); }
     }
     let tries = 0;
     const tryClick = () => {
@@ -206,8 +212,9 @@
     B[id] = b; return b;
   }
   function build() {
-    if (!document.getElementById("nons-buttons-css")) { const s = document.createElement("style"); s.id = "nons-buttons-css"; s.textContent = css; document.head.append(s); }
-    panel = document.createElement("div"); panel.id = "nons-buttons";
+    const style = document.getElementById("nons-buttons-css") || document.head.appendChild(Object.assign(document.createElement("style"), { id: "nons-buttons-css" }));
+    style.textContent = css + `#nons-buttons:not([data-gen="${GEN}"]),#nons-duelpop:not([data-gen="${GEN}"]){display:none!important}`;   // ряд старой копии — спрятать
+    panel = document.createElement("div"); panel.id = "nons-buttons"; panel.dataset.gen = GEN;
     note = document.createElement("div"); note.className = "note";
     const tbl = document.createElement("div");
     tbl.className = "tbl"; tbl.textContent = "📊";
@@ -224,7 +231,7 @@
     const b = document.createElement("div");
     b.className = "nb duel";
     b.innerHTML = `<span class="lbl">Дуэль</span><span class="cmd">!дуэль</span>`;
-    dpop = document.getElementById("nons-duelpop") || document.createElement("div"); dpop.id = "nons-duelpop";   // в body поверх всего: внутри шапки его перекрывали теги стрима
+    dpop = document.createElement("div"); dpop.id = "nons-duelpop"; dpop.dataset.gen = GEN;   // в body поверх всего: внутри шапки его перекрывали теги стрима
     dpop.innerHTML = '<input type="text" placeholder="ник…" spellcheck="false"><div class="lst"></div><div class="hint">Enter — первый · Esc — закрыть</div>';
     dinput = dpop.querySelector("input"); dlist = dpop.querySelector(".lst");
     document.body.append(dpop);
@@ -249,7 +256,9 @@
   function challenge(login) {
     dpop.classList.remove("open");
     if (st.myDuelCd > now()) flash("у тебя самого откат дуэли");
-    send(`!дуэль @${login}`);
+    // ник как в чате (регистр), но если отображаемое имя не латиницей (локализованное) — логин: бот принимает только буквы/цифры/_
+    const n = (st.users[login] || {}).n || "";
+    send(`!дуэль @${n.toLowerCase() === login ? n : login}`);
   }
   function duelRows() {
     const t = now(), q = (dinput.value || "").trim().toLowerCase().replace(/^@/, "");
@@ -311,6 +320,7 @@
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
+    if (!alive()) { clearInterval(timer); panel?.remove(); dpop?.remove(); return; }   // поставлена новая версия — эта копия уходит
     if (!historyDone && onChannel()) readHistory();
     place();
     if (!panel || !panel.isConnected) return;
@@ -328,5 +338,5 @@
     }
     if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
   }
-  setInterval(tick, 1000);
+  const timer = setInterval(tick, 1000);
 })();
