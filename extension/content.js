@@ -15,7 +15,9 @@
   const DUEL_CD = 30 * 60e3;   // откат дуэли у обоих после боя — по логам чата ~30 мин (бот «у X кд на дуэль ещё N мин» уточняет)
   const BOTS = /^(nons_t0p|streamelements|nightbot|moobot|wizebot|fossabot|soundalerts|sery_bot|botrixoficial|.*bot)$/i;
   const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null,
-                             users: {}, ucd: {}, myDuelCd: 0, offers: {} },
+                             users: {}, ucd: {}, myDuelCd: 0, offers: {},
+                             auto: { fight: { on: false, min: 0 }, boss: { on: false } }, lastFightAt: 0, bossAvailAt: 0, bossGatherAt: 0,
+                             bossAutoDone: 0, lastBotAt: 0, descFightMin: 0 },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   const save = () => {
     const t = Date.now();
@@ -38,6 +40,9 @@
     let m;
     if (user && user !== ME && !BOTS.test(user)) st.users[user] = { n: disp || (st.users[user] || {}).n || user, t: Math.max(t, (st.users[user] || {}).t || 0) };
     if (user === CH) {
+      st.lastBotAt = Math.max(st.lastBotAt, t);
+      if (/Стример снова на районе!/i.test(text)) st.bossAvailAt = t;
+      if (/Сбор на стримера!/i.test(text)) st.bossGatherAt = t;
       // дуэли (для кнопки «Дуэль»): кто кого вызвал, кто принял, у кого откат
       if ((m = text.match(/@(\w+):?, (\w+):? предлагает выскочить по разам/i))) st.offers[m[1].toLowerCase()] = { from: m[2].toLowerCase(), t };
       if ((m = text.match(/(\w+):? принял другую дуэль/i))) duelDone(m[1].toLowerCase(), null, t);
@@ -74,6 +79,7 @@
       // бот часто молчит, когда драка состоялась сразу (соперник уже ждал) — считаем её от своей команды;
       // не вышло — бот ответит «кд ещё N мин» или «соперника не нашлось», и таймер поправится
       if (/^!драка(?=\s|$)/i.test(text) && !(st.fightCd > t)) st.fightCd = t + FIGHT_CD;
+      if (/^!драка(?=\s|$)/i.test(text)) st.lastFightAt = Math.max(st.lastFightAt, t);   // и ручная, и автодрака — отсюда считается следующая
       if (/^!го(?=\s|$)/i.test(text)) st.duelUntil = 0;   // (?=\s|$), а не \b: \b в JS после кириллицы не срабатывает
       if (/^!босс(?=\s|$)/i.test(text) && st.bossGather > t) st.bossJoined = t;
     }
@@ -162,8 +168,27 @@
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
-  #nons-buttons .nb.gather{animation:nbgather 1.6s ease-in-out infinite}
-  @keyframes nbgather{50%{border-color:#f3c052;background:#4d3721;box-shadow:0 0 8px 1px rgba(243,192,82,.55)}}
+  #nons-buttons .nb.gather{background:#8a3414;border-color:#f3c052;animation:nbgather 1.6s ease-in-out infinite}   /* сбор на босса — «жми!» */
+  @keyframes nbgather{50%{background:#b2461b;box-shadow:0 0 10px 2px rgba(243,192,82,.6)}}
+  /* автокаст (как у питомца в WoW): по рамке бегут два золотых огонька */
+  @property --nba{syntax:"<angle>";inherits:false;initial-value:0deg}
+  #nons-buttons .nb.auto:not(.gather){border-color:transparent;
+    background:linear-gradient(#3a2a1b,#3a2a1b) padding-box,
+      conic-gradient(from var(--nba),#8a7560 0deg,#ffe08a 28deg,#fff8dc 36deg,#ffe08a 44deg,#8a7560 80deg 180deg,#ffe08a 208deg,#fff8dc 216deg,#ffe08a 224deg,#8a7560 260deg) border-box;
+    animation:nbspin 2.2s linear infinite;box-shadow:0 0 6px rgba(255,224,138,.35)}
+  @keyframes nbspin{to{--nba:360deg}}
+  #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
+    color:#fbf3e8;font:600 12.5px/1.45 "Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+  #nons-autopop.open{display:block}
+  #nons-autopop .hd{font-weight:900;color:#f3c052;margin-bottom:6px}
+  #nons-autopop .row{display:flex;align-items:center;gap:6px;margin:6px 0}
+  #nons-autopop input{width:64px;padding:4px 6px;border-radius:6px;border:1px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:700 13px "Inter",sans-serif}
+  #nons-autopop input.bad{border-color:#e5533d}
+  #nons-autopop .err{color:#ff8a75;font-size:11.5px;min-height:15px}
+  #nons-autopop .txt{opacity:.8;font-size:11.5px}
+  #nons-autopop .btns{display:flex;gap:6px;margin-top:6px}
+  #nons-autopop button{flex:1;padding:5px 8px;border-radius:7px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:900 12px "Inter",sans-serif;cursor:pointer}
+  #nons-autopop button.go{background:#f3c052;color:#2a1d05;border-color:#f3c052}
   @keyframes nbpulse{50%{box-shadow:0 0 10px 2px rgba(243,192,82,.85)}}
   #nons-buttons .note{display:none}
   #nons-buttons .tbl{position:relative;flex:none;align-self:center;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;
@@ -208,7 +233,10 @@
     const b = document.createElement("div");
     b.className = "nb " + cls;
     b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>`;
-    b.addEventListener("click", () => { if (!b.classList.contains("off")) send(cmd); });
+    b.addEventListener("click", (e) => {
+      if ((e.ctrlKey || e.metaKey) && (id === "fight" || id === "boss")) { e.preventDefault(); openAuto(id, b); return; }   // 26.12: Ctrl+клик — автоматика
+      if (!b.classList.contains("off")) send(cmd);
+    });
     B[id] = b; return b;
   }
   function build() {
@@ -223,6 +251,96 @@
     tbl.addEventListener("mouseenter", renderTable);
     panel.append(tbl, mk("go", "go", "!го"), mkDuel(), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
   }
+  // ---------- автодраки / автобосс (26.12, хозяин; nons на стриме: «делай что хочешь») ----------
+  // Автодрака: «!драка» раз в N минут (N ≥ 20; по умолчанию — откат драки из описания канала + 5, не нашлось — 35),
+  // считая от последней драки — ручной или авто; на откате ждёт ответа бота. Автобосс: сбор начался — через 30 с вступает
+  // сам; стример «снова на районе», а за минуту никто не позвал — зовёт сам. Шлёт только когда канал в эфире.
+  const MIN_AUTO = 20;
+  function fightDefault() { return st.descFightMin ? st.descFightMin + 5 : 35; }
+  let descTried = false;
+  function readDesc() {   // «!драка — 30 мин» в панели «Откаты» под стримом; нет на странице — один раз спросить у Twitch
+    const txt = [...document.querySelectorAll("[data-test-selector='channel_panel_test_selector'], .channel-panels, [class*='panel']")]
+      .map((e) => e.innerText || "").join("\n");
+    const m = txt.match(/!драка\s*[—–-]\s*(\d{1,3})\s*мин/i);
+    if (m) { st.descFightMin = +m[1]; return; }
+    if (descTried) return; descTried = true;
+    fetch("https://gql.twitch.tv/gql", { method: "POST", headers: { "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko", "Content-Type": "text/plain" },
+      body: JSON.stringify({ query: `{user(login:"${CH}"){panels{... on DefaultPanel{description}}}}` }) })
+      .then((r) => r.json()).then((j) => {
+        const d = ((j.data && j.data.user && j.data.user.panels) || []).map((p) => (p && p.description) || "").join("\n");
+        const mm = d.match(/!драка\s*[—–-]\s*(\d{1,3})\s*мин/i); if (mm) { st.descFightMin = +mm[1]; save(); }
+      }).catch(() => {});
+  }
+  let live = { v: null, at: 0 };
+  function liveNow() {   // в эфире ли канал: спросить у Twitch раз в 2 мин; не ответил — по странице / по боту в чате
+    const t = now();
+    if (t - live.at > 120e3) { live.at = t;
+      fetch("https://gql.twitch.tv/gql", { method: "POST", headers: { "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko", "Content-Type": "text/plain" },
+        body: JSON.stringify({ query: `{user(login:"${CH}"){stream{id}}}` }) })
+        .then((r) => r.json()).then((j) => { live.v = !!(j.data && j.data.user && j.data.user.stream); }).catch(() => { live.v = null; });
+    }
+    if (live.v !== null) return live.v;
+    if (document.querySelector(".live-time, [data-a-target='animated-channel-viewers-count']")) return true;
+    return t - st.lastBotAt < 20 * 60e3;
+  }
+  // nons открыт в двух вкладках (канал + окно чата) — автоматика работает только в одной
+  const LOCK = "nonsAuto:" + ME;
+  function autoLeader(t) {
+    let l = {}; try { l = JSON.parse(localStorage.getItem(LOCK) || "{}"); } catch (e) {}
+    if (l.gen && l.gen !== GEN && t - l.t < 5e3) return false;
+    localStorage.setItem(LOCK, JSON.stringify({ gen: GEN, t })); return true;
+  }
+  let apop, autoTry = { fight: 0, boss: 0 };
+  function openAuto(id, b) {
+    if (!apop) { apop = document.createElement("div"); apop.id = "nons-autopop"; apop.dataset.gen = GEN; document.body.append(apop);
+      document.addEventListener("mousedown", (e) => { if (apop.classList.contains("open") && !apop.contains(e.target) && !e.target.closest("#nons-buttons")) apop.classList.remove("open"); }); }
+    const r = b.getBoundingClientRect();
+    apop.style.top = (r.bottom + 6) + "px"; apop.style.left = Math.max(8, Math.min(r.left, innerWidth - 240)) + "px";
+    const A = st.auto[id], on = A.on;
+    if (id === "fight") {
+      const v = A.min || fightDefault();
+      apop.innerHTML = `<div class="hd">Автодраки ${on ? "— идут" : ""}</div>
+        <div class="row">каждые <input type="number" min="${MIN_AUTO}" step="1" value="${v}"> мин</div>
+        <div class="txt">от последней драки (и ручной тоже); не меньше ${MIN_AUTO}. По описанию канала откат ${st.descFightMin || "?"} мин → по умолчанию ${fightDefault()}.</div>
+        <div class="err"></div>
+        <div class="btns">${on ? '<button class="stop">Стоп</button><button class="go">Сохранить</button>' : '<button class="go">Запуск</button>'}</div>`;
+      const inp = apop.querySelector("input"), err = apop.querySelector(".err");
+      const start = () => {
+        const n = Math.round(+inp.value);
+        if (!(n >= MIN_AUTO)) { inp.classList.add("bad"); err.textContent = `меньше ${MIN_AUTO} нельзя`; return; }
+        st.auto.fight = { on: true, min: n }; save(); apop.classList.remove("open"); flash(`автодраки: каждые ${n} мин`);
+      };
+      apop.querySelector(".go").onclick = start;
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") start(); if (e.key === "Escape") apop.classList.remove("open"); });
+      inp.addEventListener("input", () => { inp.classList.remove("bad"); err.textContent = ""; });
+      setTimeout(() => inp.select(), 0);
+    } else {
+      apop.innerHTML = `<div class="hd">Автобосс ${on ? "— включён" : ""}</div>
+        <div class="txt">Пошёл сбор на стримера — через 30 с вступит сам. Стример снова на районе, а за минуту никто не позвал — позовёт сам. Вступил руками — не дублирует.</div>
+        <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
+      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; save(); apop.classList.remove("open"); flash("автобосс включён"); };
+    }
+    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); save(); apop.classList.remove("open"); flash(id === "fight" ? "автодраки выключены" : "автобосс выключен"); };
+    apop.classList.add("open");
+  }
+  function autoStep(t) {
+    if (!(st.auto.fight.on || st.auto.boss.on) || !autoLeader(t) || !liveNow()) return;
+    const F = st.auto.fight;
+    if (F.on) {
+      const next = Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd);
+      // отсчёт — сразу от отправки: если свою строку в чате не увидим, не слать «!драка» каждую минуту
+      if (t >= next && t - autoTry.fight > 60e3) { autoTry.fight = t; st.lastFightAt = t; save(); send("!драка"); }
+    }
+    if (st.auto.boss.on && !st.bossJoined) {
+      // сбор идёт, сам не в толпе — через 30 с после начала сбора вступить
+      if (st.bossGather > t && t - st.bossGatherAt >= 30e3 && st.bossAutoDone !== st.bossGatherAt) { st.bossAutoDone = st.bossGatherAt; send("!босс"); }
+      // стример свободен уже минуту (свежо — не старше 10 мин), сбора нет — позвать самому
+      else if (!(st.bossGather > t) && !(st.bossRest > t) && st.bossAvailAt > st.bossGatherAt && t - st.bossAvailAt >= 60e3 &&
+               t - st.bossAvailAt < 10 * 60e3 && st.bossAutoDone !== st.bossAvailAt) { st.bossAutoDone = st.bossAvailAt; send("!босс"); }
+    }
+  }
+  function nextAutoFight(t) { const F = st.auto.fight; return Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd); }
+
   // ---------- «Дуэль»: выбрать соперника из тех, кто сейчас пишет в чат ----------
   // 25.12, хозяин: кнопка дуэли со списком сидящих в чате, мини-поиск, у кого откат — видно.
   // Полный список зрителей Twitch даёт только модераторам, поэтому список — кто писал в чат (как автодополнение по @).
@@ -313,19 +431,24 @@
     panel.classList.remove("top");
     if (panel.previousElementSibling !== row) row.after(panel);
   }
-  function paint(id, { off, hot, gather, label, title, hide }) {
+  function paint(id, { off, hot, gather, auto, label, title, hide }) {
     const b = B[id]; if (!b) return;
     b.style.display = hide ? "none" : "";
     b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather);
+    b.classList.toggle("auto", !!(auto || (id === "boss" && st.auto.boss.on)));
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
-    if (!alive()) { clearInterval(timer); panel?.remove(); dpop?.remove(); return; }   // поставлена новая версия — эта копия уходит
+    if (!alive()) { clearInterval(timer); panel?.remove(); dpop?.remove(); apop?.remove(); return; }   // поставлена новая версия — эта копия уходит
     if (!historyDone && onChannel()) readHistory();
     place();
     if (!panel || !panel.isConnected) return;
     const t = now();
-    paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота)" } : { label: "Готова" });
+    if (!st.descFightMin && onChannel()) readDesc();
+    autoStep(t);
+    if (st.auto.fight.on) { const nx = nextAutoFight(t);
+      paint("fight", { auto: true, off: st.fightCd > t, label: nx > t ? mmss(nx - t) : "Сейчас", title: `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · Ctrl+клик — настройка` }); }
+    else paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · Ctrl+клик — автодраки" } : { label: "Готова", title: "Ctrl+клик — автодраки" });
     paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
     if (st.bossGather > t && !st.bossJoined) paint("boss", { gather: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса — жми, чтобы присоединиться" });
     else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });

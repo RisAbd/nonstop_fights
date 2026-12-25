@@ -1,16 +1,26 @@
 {
   "manifest_version": 3,
   "name": "nons_t0p — кнопки чата",
-  "version": "1.3.1",
-  "description": "Кнопки !драка, !го и !босс для чата twitch.tv/nons_t0p с таймерами перезарядки по ответам бота. Команда уходит в чат только по клику.",
+  "version": "1.4.0",
+  "description": "Кнопки !драка, !го, !босс, !дуэль и таблица для чата twitch.tv/nons_t0p: таймеры по ответам бота, выбор соперника для дуэли, автодраки и автобосс (Ctrl+клик). Команда уходит в чат по клику или по включённой автоматике.",
   "content_scripts": [
     {
-      "matches": ["https://www.twitch.tv/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://www.twitch.tv/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "browser_specific_settings": {
-    "gecko": { "id": "nons-buttons@risabd.local", "strict_min_version": "109.0" }
-  }
+    "gecko": {
+      "id": "nons-buttons@risabd.local",
+      "strict_min_version": "109.0"
+    }
+  },
+  "host_permissions": [
+    "https://gql.twitch.tv/*"
+  ]
 }
