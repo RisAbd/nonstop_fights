@@ -270,7 +270,8 @@
   #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:3px;font-weight:800;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
-  #nons-buttons .nb.dead{opacity:.6}
+  #nons-buttons .nb.dead{opacity:.6;justify-content:flex-start}
+  #nons-buttons .nb.dead .cmd{order:-1}   /* «!босс» — первым словом фразы, как на плашках стрима */
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
   #nons-buttons .nb.auto.hot{animation:nbspin 2.2s linear infinite,nbpulse 1s ease-in-out infinite}
   /* сбор на босса — как плашка сбора на стриме: винный фон, «• 7 чел. • 0:15» золотом, полоска времени; пока не вписался — пульсирует */
@@ -634,7 +635,7 @@
       paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
                                   : Object.assign(g, { call: true, label: "Сбор", title: "Сбор на босса" }));
     }
-    else if (st.bossDead) paint("boss", { off: true, dead: true, label: "🤕 В больнице", title: "Стример в больнице до конца эфира" });
+    else if (st.bossDead) paint("boss", { off: true, dead: true, label: "в больнице 🤕", title: "Стример в больнице до конца эфира" });   // «[!босс] в больнице 🤕»
     else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "Отдых стримера" });
     else paint("boss", { label: "Готов" });
     if (B.duel) {
