@@ -178,11 +178,20 @@
   #nons-buttons .nb.auto:not(.gather){border-color:transparent;
     background:linear-gradient(#3a2a1b,#3a2a1b) padding-box,
       conic-gradient(from var(--nba),#8a7560 0deg,#ffe08a 28deg,#fff8dc 36deg,#ffe08a 44deg,#8a7560 80deg 180deg,#ffe08a 208deg,#fff8dc 216deg,#ffe08a 224deg,#8a7560 260deg) border-box;
-    animation:nbspin 2.2s linear infinite;
-    /* свечение наружу (тень, размер кнопки не меняет): два ореола бегут вслед за огоньками + ровная подсветка */
-    box-shadow:calc(sin(var(--nba) + 36deg) * 6px) calc(cos(var(--nba) + 36deg) * -6px) 12px 1px rgba(255,210,100,.85),
-      calc(sin(var(--nba) + 216deg) * 6px) calc(cos(var(--nba) + 216deg) * -6px) 12px 1px rgba(255,210,100,.85),
-      0 0 10px 2px rgba(255,214,120,.45)}
+    animation:nbspin 2.2s linear infinite;position:relative;overflow:hidden}
+  /* 26.12: свечение не наружу (выглядело как «нажми меня»), а внутрь — белое, ~4px от рамки, бежит вместе с огоньками */
+  #nons-buttons .nb.auto:not(.gather)::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:conic-gradient(from var(--nba),transparent 0deg 10deg,rgba(255,255,255,.9) 36deg,transparent 62deg 190deg,rgba(255,255,255,.9) 216deg,transparent 242deg);
+    mask:linear-gradient(to bottom,#000,transparent 4px),linear-gradient(to top,#000,transparent 4px),
+      linear-gradient(to right,#000,transparent 4px),linear-gradient(to left,#000,transparent 4px);
+    animation:nbspin 2.2s linear infinite}
+  #nons-buttons .nb.auto:not(.gather) > *{position:relative;z-index:1}
+  /* уголки по краям — «эту кнопку можно поставить на автомат» (правый клик), как у способностей питомца в WoW */
+  #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
+  #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:1px;border:2px solid #f3c052;border-radius:5px;pointer-events:none;
+    mask:linear-gradient(#000 0 0) top left/11px 11px no-repeat,linear-gradient(#000 0 0) top right/11px 11px no-repeat,
+      linear-gradient(#000 0 0) bottom left/11px 11px no-repeat,linear-gradient(#000 0 0) bottom right/11px 11px no-repeat}
   @keyframes nbspin{to{--nba:360deg}}
   #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
     color:#fbf3e8;font:600 12.5px/1.45 "Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
@@ -229,6 +238,7 @@
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
+  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:8.5px}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
@@ -239,10 +249,9 @@
     const b = document.createElement("div");
     b.className = "nb " + cls;
     b.innerHTML = `<span class="lbl"></span><span class="cmd">${cmd}</span>`;
-    b.addEventListener("click", (e) => {
-      if ((e.ctrlKey || e.metaKey) && (id === "fight" || id === "boss")) { e.preventDefault(); openAuto(id, b); return; }   // 26.12: Ctrl+клик — автоматика
-      if (!b.classList.contains("off")) send(cmd);
-    });
+    b.addEventListener("click", () => { if (!b.classList.contains("off")) send(cmd); });
+    if (id === "fight" || id === "boss")   // 26.12: правый клик — настройка автоматики (как автокаст в WoW)
+      b.addEventListener("contextmenu", (e) => { e.preventDefault(); openAuto(id, b); });
     B[id] = b; return b;
   }
   function build() {
@@ -453,8 +462,8 @@
     if (!st.descFightMin && onChannel()) readDesc();
     autoStep(t);
     if (st.auto.fight.on) { const nx = nextAutoFight(t);
-      paint("fight", { auto: true, off: st.fightCd > t, label: nx > t ? mmss(nx - t) : "Сейчас", title: `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · Ctrl+клик — настройка` }); }
-    else paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · Ctrl+клик — автодраки" } : { label: "Готова", title: "Ctrl+клик — автодраки" });
+      paint("fight", { auto: true, off: st.fightCd > t, label: nx > t ? mmss(nx - t) : "Сейчас", title: `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · правый клик — настройка` }); }
+    else paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · правый клик — автодраки" } : { label: "Готова", title: "правый клик — автодраки" });
     paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
     if (st.bossGather > t && !st.bossJoined) paint("boss", { gather: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса — жми, чтобы присоединиться" });
     else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });
