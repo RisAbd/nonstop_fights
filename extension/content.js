@@ -17,7 +17,7 @@
   const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null,
                              users: {}, ucd: {}, myDuelCd: 0, offers: {},
                              auto: { fight: { on: false, min: 0 }, boss: { on: false }, duel: { on: false } }, lastFightAt: 0, bossAvailAt: 0, bossGatherAt: 0,
-                             bossAutoDone: 0, lastBotAt: 0, descFightMin: 0, crowd: [] },
+                             bossAutoDone: 0, lastBotAt: 0, descFightMin: 0, crowd: [], fought: {} },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   // 26.12: настройки автоматики — в своём ключе. Раньше лежали в общем состоянии, и вторая вкладка nons
   // при сохранении затирала их своим старым; теперь пишутся только при изменении и подхватываются всеми вкладками
@@ -31,6 +31,7 @@
     for (const [k, v] of Object.entries(st.users)) if (t - v.t > 4 * 3600e3) delete st.users[k];   // кто не писал 4 ч — забыть
     for (const [k, v] of Object.entries(st.ucd)) if (v < t) delete st.ucd[k];
     for (const [k, v] of Object.entries(st.offers)) if (t - v.t > 120e3) delete st.offers[k];
+    for (const [k, v] of Object.entries(st.fought || {})) if (t - v > 12 * 3600e3) delete st.fought[k];
     const { auto, ...rest } = st; localStorage.setItem(KEY, JSON.stringify(rest));
   };
   const now = () => Date.now();
@@ -41,16 +42,24 @@
 
   // ---------- разбор строк чата (t — время строки: живые = сейчас, история — по метке времени, если она видна) ----------
   function duelDone(a, b, t) {   // дуэль состоялась — у обоих откат
-    for (const x of [a, b]) if (x) { st.ucd[x] = Math.max(st.ucd[x] || 0, t + DUEL_CD); if (x === ME) st.myDuelCd = Math.max(st.myDuelCd, t + DUEL_CD); }
+    for (const x of [a, b]) if (x) { st.ucd[x] = Math.max(st.ucd[x] || 0, t + DUEL_CD); if (x === ME) st.myDuelCd = Math.max(st.myDuelCd, t + DUEL_CD); fought(x, t); }
   }
+  let waitFight = null;   // кто сейчас ждёт соперника по !драка
+  // 26.12: кто дрался после того, как бот показал таблицу, — значит, рейтинг уже другой
+  function fought(x, t) { if (x) st.fought[x.toLowerCase()] = Math.max(st.fought[x.toLowerCase()] || 0, t); }
   // approx — строка из истории чата: время по метке «23:25», с точностью до минуты
   function onLine(user, text, t, disp, approx) {
     user = (user || "").toLowerCase();
     let m;
     if (user && user !== ME && !BOTS.test(user)) st.users[user] = { n: disp || (st.users[user] || {}).n || user, t: Math.max(t, (st.users[user] || {}).t || 0) };
     if (user && user !== CH && /^!босс(?=\s|$)/i.test(text) && st.bossGather > t && !st.crowd.includes(user)) st.crowd.push(user);   // в толпе на сборе
+    // !драка, пока кто-то ждёт соперника, — бой с ним (бот при этом молчит); иначе бот сам скажет «готов выскочить» или «кд»
+    if (user && user !== CH && /^!драка(?=\s|$)/i.test(text) && waitFight && waitFight.who !== user && t - waitFight.t < 200e3) { fought(user, t); waitFight = null; }
     if (user === CH) {
       st.lastBotAt = Math.max(st.lastBotAt, t);
+      if ((m = text.match(/^@?(\w+):? готов выскочить с любым/i))) { fought(m[1], t); waitFight = { who: m[1].toLowerCase(), t }; }
+      if ((m = text.match(/^@?(\w+):? не дождался соперника.*выходит @?(\w+)/i))) { fought(m[1], t); fought(m[2], t); waitFight = null; }
+      if ((m = text.match(/^@?(\w+):?,? 3 поражения подряд/i))) fought(m[1], t);
       if (/Стример снова на районе!/i.test(text)) st.bossAvailAt = t;
       // 26.12: этот сбор уже известен по живой строке (точно до секунды) — строка истории с временем до минуты его не трогает,
       // иначе после F5/обновления дополнения посреди сбора он «кончался» раньше времени
@@ -244,6 +253,7 @@
   #nons-buttons .tbl .pop .row .nm{flex:1}
   #nons-buttons .tbl .pop .row.me{color:#f3c052;font-weight:900}
   #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
+  #nons-buttons .tbl .pop .ft.old{opacity:1;color:#ff9b7a}
   #nons-buttons .nb.duel{position:relative;--bg:#1e3b63;background:var(--bg);border-color:#b6c3d4}   /* как плашка дуэли на стриме */
   #nons-duelpop{display:none;position:fixed;z-index:100000;width:250px;padding:8px;border-radius:10px;
     border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Golos Text","Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
@@ -487,10 +497,13 @@
     const T = st.table;
     if (!T) { pop.innerHTML = '<div class="hd">Таблица</div><div class="ft">Нет данных. Клик: запросить (!таблица)</div>'; return; }
     const ago = Math.round((now() - T.t) / 60000);
+    const agoTxt = ago < 1 ? "только что" : ago < 60 ? ago + " мин назад" : Math.floor(ago / 60) + " ч " + (ago % 60) + " мин назад";
+    const moved = T.rows.filter(([, nm]) => (st.fought[nm.toLowerCase()] || 0) > T.t).length;   // из топа дрались после получения
     const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     pop.innerHTML = `<div class="hd">Топ сезона ${T.season}</div>` +
       T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
-      `<div class="ft">Обновлено ${ago < 1 ? "только что" : ago + " мин назад"}. Клик: обновить</div>`;
+      (moved ? `<div class="ft old">Устарел: после получения дрались ${moved} из топа</div>` : "") +
+      `<div class="ft">Получен ${agoTxt}. Клик: обновить</div>`;
   }
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
