@@ -464,9 +464,12 @@
     const t = now();
     if (!st.descFightMin && onChannel()) readDesc();
     autoStep(t);
-    if (st.auto.fight.on) { const nx = nextAutoFight(t);
-      paint("fight", { auto: true, off: st.fightCd > t, label: nx > t ? mmss(nx - t) : "Сейчас", title: `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · правый клик — настройка` }); }
-    else paint("fight", st.fightCd > t ? { off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · правый клик — автодраки" } : { label: "Готова", title: "правый клик — автодраки" });
+    {   // 26.12: на кнопке — всегда настоящий откат драки; когда следующая автодрака — только в подсказке
+      const A = st.auto.fight.on, nx = A ? nextAutoFight(t) : 0;
+      const tip = A ? `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · правый клик — настройка` : "правый клик — автодраки";
+      paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · " + tip }
+                                   : { auto: A, label: "Готова", title: tip });
+    }
     paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
     if (st.bossGather > t && !st.bossJoined) paint("boss", { gather: true, label: mmss(st.bossGather - t), title: "идёт сбор на босса — жми, чтобы присоединиться" });
     else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });
