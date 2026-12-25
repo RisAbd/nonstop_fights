@@ -16,13 +16,13 @@
   const BOTS = /^(nons_t0p|streamelements|nightbot|moobot|wizebot|fossabot|soundalerts|sery_bot|botrixoficial|.*bot)$/i;
   const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null,
                              users: {}, ucd: {}, myDuelCd: 0, offers: {},
-                             auto: { fight: { on: false, min: 0 }, boss: { on: false } }, lastFightAt: 0, bossAvailAt: 0, bossGatherAt: 0,
+                             auto: { fight: { on: false, min: 0 }, boss: { on: false }, duel: { on: false } }, lastFightAt: 0, bossAvailAt: 0, bossGatherAt: 0,
                              bossAutoDone: 0, lastBotAt: 0, descFightMin: 0, crowd: [] },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
   // 26.12: настройки автоматики — в своём ключе. Раньше лежали в общем состоянии, и вторая вкладка nons
   // при сохранении затирала их своим старым; теперь пишутся только при изменении и подхватываются всеми вкладками
   const AKEY = "nonsButtonsAuto:" + ME;
-  const loadAuto = () => { try { const a = JSON.parse(localStorage.getItem(AKEY) || "null"); if (a && a.fight && a.boss) st.auto = a; } catch (e) {} };
+  const loadAuto = () => { try { const a = JSON.parse(localStorage.getItem(AKEY) || "null"); if (a && a.fight && a.boss) st.auto = Object.assign({ duel: { on: false } }, a); } catch (e) {} };
   const saveAuto = () => localStorage.setItem(AKEY, JSON.stringify(st.auto));
   if (localStorage.getItem(AKEY)) loadAuto(); else saveAuto();
   window.addEventListener("storage", (e) => { if (e.key === AKEY) loadAuto(); });
@@ -194,7 +194,7 @@
   #nons-buttons .nb.boss > .bar{position:absolute;left:7px;bottom:1px;height:2px;width:0;border-radius:1px;background:#f3c052;pointer-events:none;z-index:1}
   /* автокаст (как у питомца в WoW): по рамке бегут два золотых огонька */
   @property --nba{syntax:"<angle>";inherits:false;initial-value:0deg}
-  #nons-buttons .nb.auto{border-color:transparent;
+  #nons-buttons .nb.auto,#nons-buttons .nb.auto.duel{border-color:transparent;
     background:linear-gradient(var(--bg,#3a2a1b),var(--bg,#3a2a1b)) padding-box,
       conic-gradient(from var(--nba),#8a7560 0deg,#ffe08a 28deg,#fff8dc 36deg,#ffe08a 44deg,#8a7560 80deg 180deg,#ffe08a 208deg,#fff8dc 216deg,#ffe08a 224deg,#8a7560 260deg) border-box;
     animation:nbspin 2.2s linear infinite;position:relative;overflow:hidden}
@@ -208,8 +208,8 @@
   #nons-buttons .nb.auto.call{animation:nbspin 2.2s linear infinite,nbgather 1.6s ease-in-out infinite}   /* автобосс на сборе: огоньки не пропадают */
   /* жёлтые уголки-линии по углам (~10px по каждой стороне) — «эту кнопку можно поставить на автомат» (правый клик) */
   #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
-  #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
-  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:0;border:2px solid #ffd84a;border-radius:3px;pointer-events:none;z-index:2;
+  #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *,#nons-buttons .nb.duel > *{position:relative;z-index:1}
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before,#nons-buttons .nb.duel::before{content:"";position:absolute;inset:0;border:2px solid #ffd84a;border-radius:3px;pointer-events:none;z-index:2;
     --lw:10px;--lh:6px;mask:linear-gradient(#000 0 0) top left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) top right/var(--lw) var(--lh) no-repeat,
       linear-gradient(#000 0 0) bottom left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) bottom right/var(--lw) var(--lh) no-repeat}
   @keyframes nbspin{to{--nba:360deg}}
@@ -242,7 +242,7 @@
   #nons-buttons .tbl .pop .row .nm{flex:1}
   #nons-buttons .tbl .pop .row.me{color:#f3c052;font-weight:900}
   #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
-  #nons-buttons .nb.duel{position:relative;background:#1e3b63;border-color:#b6c3d4}   /* как плашка дуэли на стриме */
+  #nons-buttons .nb.duel{position:relative;--bg:#1e3b63;background:var(--bg);border-color:#b6c3d4}   /* как плашка дуэли на стриме */
   #nons-duelpop{display:none;position:fixed;z-index:100000;width:250px;padding:8px;border-radius:10px;
     border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Golos Text","Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
     box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:default;letter-spacing:0}
@@ -260,10 +260,10 @@
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:7px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:4px}
-  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:4.5px;--lw:14px;--lh:8px}
+  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before,#nons-buttons.top .nb.duel::before{border-radius:4.5px;--lw:14px;--lh:8px}
   /* 26.12: пока автоматика выключена — уголки еле видны (не рекламировать), включена — в полную силу */
-  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{opacity:.4;transition:opacity .3s}
-  #nons-buttons .nb.fight.auto::before,#nons-buttons .nb.boss.auto::before{opacity:1}
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before,#nons-buttons .nb.duel::before{opacity:.4;transition:opacity .3s}
+  #nons-buttons .nb.fight.auto::before,#nons-buttons .nb.boss.auto::before,#nons-buttons .nb.duel.auto::before{opacity:1}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
@@ -362,22 +362,28 @@
       inp.addEventListener("input", () => { inp.classList.remove("bad"); err.textContent = "";
         const n = Math.round(+inp.value); if (n >= MIN_AUTO) { st.auto.fight.min = n; saveAuto(); } });   // своё значение помнится и без «Запуск»
       setTimeout(() => inp.select(), 0);
+    } else if (id === "duel") {
+      apop.innerHTML = `<div class="hd">Автоответ на дуэль</div>
+        <div class="txt">На вызов отвечает !го через 30 с, если ты не ответил сам.</div>
+        <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
+      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.duel = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автоответ на дуэль включён"); tick(); };
     } else {
       apop.innerHTML = `<div class="hd">Автобосс</div>
         <div class="txt">Вступает в сбор через 30 с.<br>Если после появления стримера сбора нет 1 мин, начинает сам.</div>
         <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
       const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автобосс включён"); tick(); };
     }
-    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "Автодраки выключены" : "Автобосс выключен"); tick(); };
+    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "Автодраки выключены" : id === "boss" ? "Автобосс выключен" : "Автоответ на дуэль выключен"); tick(); };
     apop.dataset.id = id; apop.classList.add("open"); autoInfo(now());
   }
   function toggleAuto(id) {
     const A = st.auto[id];
     if (id === "fight") st.auto.fight = { on: !A.on, min: A.min || fightDefault() };
-    else st.auto.boss = { on: !A.on };
+    else st.auto[id] = { on: !A.on };
     saveAuto(); apop?.classList.remove("open");
     flash(id === "fight" ? (st.auto.fight.on ? `Автодраки: каждые ${st.auto.fight.min} мин` : "Автодраки выключены")
-                         : (st.auto.boss.on ? "Автобосс включён" : "Автобосс выключен"));
+        : id === "boss" ? (st.auto.boss.on ? "Автобосс включён" : "Автобосс выключен")
+        : (st.auto.duel.on ? "Автоответ на дуэль включён" : "Автоответ на дуэль выключен"));
     tick();
   }
   const hhmm = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
@@ -389,7 +395,9 @@
     el.innerHTML = last + "<br>Следующая: " + (nx > t ? `${hhmm(nx)} (через ${mmss(nx - t)})` : "сейчас");
   }
   function autoStep(t) {
-    if (!(st.auto.fight.on || st.auto.boss.on) || !autoLeader(t) || !liveNow()) return;
+    if (!(st.auto.fight.on || st.auto.boss.on || st.auto.duel.on) || !autoLeader(t) || !liveNow()) return;
+    // 26.12: автоответ на дуэль — тебя вызвали, а ты за 30 с сам не ответил: «!го» (сами никого не вызываем)
+    if (st.auto.duel.on && st.duelUntil > t && t - (st.duelUntil - DUEL) >= 30e3 && st.duelAutoDone !== st.duelUntil) { st.duelAutoDone = st.duelUntil; send("!го"); }
     const F = st.auto.fight;
     if (F.on) {
       const next = Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd);
@@ -419,9 +427,11 @@
     dinput = dpop.querySelector("input"); dlist = dpop.querySelector(".lst");
     document.body.append(dpop);
     const placePop = () => { const r = b.getBoundingClientRect(); dpop.style.top = (r.bottom + 6) + "px"; dpop.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; };
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); dpop.classList.remove("open"); openAuto("duel", b); return; }
       if (dpop.classList.toggle("open")) { placePop(); dinput.value = ""; dsel = 0; renderDuel(); setTimeout(() => dinput.focus(), 0); }
     });
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); toggleAuto("duel"); });
     window.addEventListener("scroll", () => { if (dpop.classList.contains("open")) placePop(); }, true);
     dinput.addEventListener("input", () => { dsel = 0; renderDuel(); });
     dinput.addEventListener("keydown", (e) => {
@@ -512,7 +522,7 @@
       paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "Откат драки" + (tip ? "\n" + tip : "") }
                                    : { auto: A, label: "Готова", title: tip });
     }
-    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
+    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` + (st.auto.duel.on ? `\nАвтоответ через ${mmss(st.duelUntil - DUEL + 30e3 - t)}` : "") } : { hide: true, label: "" });
     if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
       const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
       paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
@@ -523,6 +533,7 @@
     if (B.duel) {
       B.duel.querySelector(".lbl").textContent = st.myDuelCd > t ? mmss(st.myDuelCd - t) : "Дуэль";
       B.duel.title = st.myDuelCd > t ? "Откат дуэли" : "Вызов на дуэль";
+      B.duel.classList.toggle("auto", !!st.auto.duel.on);
       renderDuel();
     }
     if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
