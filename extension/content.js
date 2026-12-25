@@ -145,9 +145,9 @@
   }
   function send(cmd) {
     const input = document.querySelector("[data-a-target='chat-input']");
-    if (!input) return flash("нет поля чата");
+    if (!input) return flash("Нет поля ввода чата");
     const before = clean(input);
-    if (before && before !== cmd) return flash("в поле ввода уже есть текст — очисти его");
+    if (before && before !== cmd) return flash("Поле ввода не пустое");
     input.focus();
     const typed = /@\S+$/.test(cmd) ? cmd + " " : cmd;   // 26.12: «@ник» без пробела держит открытой подсказку ников Twitch — первый клик не отправлялся
     if (!before) {   // если команда уже стоит в поле (прошлый клик не отправился) — просто отправить её
@@ -213,7 +213,9 @@
   #nons-autopop.open{display:block}
   #nons-autopop .hd{font-weight:900;color:#f3c052;margin-bottom:6px}
   #nons-autopop .row{display:flex;align-items:center;gap:6px;margin:6px 0}
-  #nons-autopop input{width:64px;padding:4px 6px;border-radius:6px;border:1px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:700 13px "Golos Text","Inter",sans-serif}
+  #nons-autopop input{width:56px;padding:3px 6px;border-radius:4px;border:1px solid #6f5a44;background:#3a2a1b;color:#fbf3e8;font:600 13px "Golos Text","Inter",sans-serif}
+  #nons-autopop input:focus,#nons-duelpop input:focus{outline:none;box-shadow:none;border-color:#a8977f}
+  #nons-autopop input::selection,#nons-duelpop input::selection{background:rgba(251,243,232,.25);color:inherit}
   #nons-autopop input.bad{border-color:#e5533d}
   #nons-autopop .err{color:#ff8a75;font-size:11.5px;min-height:15px}
   #nons-autopop .txt{opacity:.8;font-size:11.5px}
@@ -335,17 +337,16 @@
     const A = st.auto[id], on = A.on;
     if (id === "fight") {
       const v = A.min || fightDefault();
-      apop.innerHTML = `<div class="hd">Автодраки ${on ? "— идут" : ""}</div>
-        <div class="row">каждые <input type="number" min="${MIN_AUTO}" step="1" value="${v}"> мин</div>
-        <div class="txt">от последней драки (и ручной тоже); не меньше ${MIN_AUTO}. По описанию канала откат ${st.descFightMin || "?"} мин → по умолчанию ${fightDefault()}.</div>
-        <div class="txt nx" style="margin-top:6px;opacity:1"></div>
+      apop.innerHTML = `<div class="hd">Автодраки</div>
+        <div class="row">Интервал: <input type="number" min="${MIN_AUTO}" step="1" value="${v}"> мин</div>
+        <div class="txt nx"></div>
         <div class="err"></div>
         <div class="btns">${on ? '<button class="stop">Стоп</button><button class="go">Сохранить</button>' : '<button class="go">Запуск</button>'}</div>`;
       const inp = apop.querySelector("input"), err = apop.querySelector(".err");
       const start = () => {
         const n = Math.round(+inp.value);
-        if (!(n >= MIN_AUTO)) { inp.classList.add("bad"); err.textContent = `меньше ${MIN_AUTO} нельзя`; return; }
-        st.auto.fight = { on: true, min: n }; saveAuto(); apop.classList.remove("open"); flash(`автодраки: каждые ${n} мин`);
+        if (!(n >= MIN_AUTO)) { inp.classList.add("bad"); err.textContent = `Минимум ${MIN_AUTO} мин`; return; }
+        st.auto.fight = { on: true, min: n }; saveAuto(); apop.classList.remove("open"); flash(`Автодраки: каждые ${n} мин`);
       };
       apop.querySelector(".go").onclick = start;
       inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") start(); if (e.key === "Escape") apop.classList.remove("open"); });
@@ -353,21 +354,21 @@
         const n = Math.round(+inp.value); if (n >= MIN_AUTO) { st.auto.fight.min = n; saveAuto(); } });   // своё значение помнится и без «Запуск»
       setTimeout(() => inp.select(), 0);
     } else {
-      apop.innerHTML = `<div class="hd">Автобосс ${on ? "— включён" : ""}</div>
-        <div class="txt">Пошёл сбор на стримера — через 30 с вступит сам. Стример снова на районе, а за минуту никто не позвал — позовёт сам. Вступил руками — не дублирует.</div>
+      apop.innerHTML = `<div class="hd">Автобосс</div>
+        <div class="txt">Вступает в сбор через 30 с.<br>Если после появления стримера сбора нет 1 мин, начинает сам.</div>
         <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
-      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; saveAuto(); apop.classList.remove("open"); flash("автобосс включён"); };
+      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.boss = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автобосс включён"); };
     }
-    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "автодраки выключены" : "автобосс выключен"); };
+    const stop = apop.querySelector(".stop"); if (stop) stop.onclick = () => { st.auto[id] = Object.assign({}, st.auto[id], { on: false }); saveAuto(); apop.classList.remove("open"); flash(id === "fight" ? "Автодраки выключены" : "Автобосс выключен"); };
     apop.dataset.id = id; apop.classList.add("open"); autoInfo(now());
   }
   const hhmm = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   function autoInfo(t) {   // живая строка в окне автодраки: от какой драки считаем и когда следующая
     const el = apop && apop.classList.contains("open") && apop.dataset.id === "fight" && apop.querySelector(".nx"); if (!el) return;
-    const last = st.lastFightAt ? `последняя драка в ${hhmm(st.lastFightAt)} (${Math.round((t - st.lastFightAt) / 60e3)} мин назад)` : "последней драки ещё не видел";
+    const last = "Последняя драка: " + (st.lastFightAt ? hhmm(st.lastFightAt) : "нет данных");
     if (!st.auto.fight.on) { el.textContent = last; return; }
     const nx = nextAutoFight(t);
-    el.textContent = `${last} → следующая автодрака ${nx > t ? `в ${hhmm(nx)} (через ${mmss(nx - t)})` : "сейчас"}`;
+    el.innerHTML = last + "<br>Следующая: " + (nx > t ? `${hhmm(nx)} (через ${mmss(nx - t)})` : "сейчас");
   }
   function autoStep(t) {
     if (!(st.auto.fight.on || st.auto.boss.on) || !autoLeader(t) || !liveNow()) return;
@@ -396,7 +397,7 @@
     b.className = "nb duel";
     b.innerHTML = `<span class="lbl">Дуэль</span><span class="cmd">!дуэль</span>`;
     dpop = document.createElement("div"); dpop.id = "nons-duelpop"; dpop.dataset.gen = GEN;   // в body поверх всего: внутри шапки его перекрывали теги стрима
-    dpop.innerHTML = '<input type="text" placeholder="ник…" spellcheck="false"><div class="lst"></div><div class="hint">Enter — первый · Esc — закрыть</div>';
+    dpop.innerHTML = '<input type="text" placeholder="ник…" spellcheck="false"><div class="lst"></div><div class="hint">Enter: первый в списке. Esc: закрыть.</div>';
     dinput = dpop.querySelector("input"); dlist = dpop.querySelector(".lst");
     document.body.append(dpop);
     const placePop = () => { const r = b.getBoundingClientRect(); dpop.style.top = (r.bottom + 6) + "px"; dpop.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; };
@@ -419,7 +420,7 @@
   }
   function challenge(login) {
     dpop.classList.remove("open");
-    if (st.myDuelCd > now()) flash("у тебя самого откат дуэли");
+    if (st.myDuelCd > now()) flash("Откат дуэли");
     // ник как в чате (регистр), но если отображаемое имя не латиницей (локализованное) — логин: бот принимает только буквы/цифры/_
     const n = (st.users[login] || {}).n || "";
     send(`!дуэль @${n.toLowerCase() === login ? n : login}`);
@@ -440,21 +441,21 @@
     const rows = duelRows(); let i = 0;
     dlist.innerHTML = rows.length ? rows.map((r) => {
       const cls = r.cd > 0 ? "u cd" : "u" + (i++ === dsel ? " sel" : "");
-      return `<div class="${cls}" data-login="${h(r.login)}" title="${r.cd > 0 ? "откат дуэли ещё " + mmss(r.cd) : "вызвать @" + h(r.name)}">` +
+      return `<div class="${cls}" data-login="${h(r.login)}" title="${r.cd > 0 ? "Откат дуэли: " + mmss(r.cd) : "Вызвать @" + h(r.name)}">` +
         `<span class="nm">${h(r.name)}</span><span class="s">${r.cd > 0 ? mmss(r.cd) : "свободен"}</span></div>`;
-    }).join("") : '<div class="hint">Пока никого не видел в чате' + (dinput.value ? " с таким ником" : "") + "</div>";
+    }).join("") : '<div class="hint">' + (dinput.value ? "Нет совпадений" : "Список пуст") + "</div>";
     dlist.scrollTop = top;
     const sel = dlist.querySelector(".u.sel"); if (keyNav && sel) sel.scrollIntoView({ block: "nearest" });
   }
   function renderTable() {   // последняя таблица, которую бот показывал в чате
     const pop = panel && panel.querySelector(".tbl .pop"); if (!pop) return;
     const T = st.table;
-    if (!T) { pop.innerHTML = '<div class="hd">Таблица</div><div class="ft">Ещё не видел в чате. Клик — спросить у бота (!таблица)</div>'; return; }
+    if (!T) { pop.innerHTML = '<div class="hd">Таблица</div><div class="ft">Нет данных. Клик: запросить (!таблица)</div>'; return; }
     const ago = Math.round((now() - T.t) / 60000);
     const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     pop.innerHTML = `<div class="hd">Топ сезона ${T.season}</div>` +
       T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
-      `<div class="ft">${ago < 1 ? "только что" : ago + " мин назад"} · клик — обновить</div>`;
+      `<div class="ft">Обновлено ${ago < 1 ? "только что" : ago + " мин назад"}. Клик: обновить</div>`;
   }
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
@@ -489,21 +490,21 @@
     autoStep(t); autoInfo(t);
     {   // 26.12: на кнопке — всегда настоящий откат драки; когда следующая автодрака — только в подсказке
       const A = st.auto.fight.on, nx = A ? nextAutoFight(t) : 0;
-      const tip = A ? `автодраки каждые ${st.auto.fight.min} мин — следующая через ${mmss(nx - t)} · правый клик — настройка` : "правый клик — автодраки";
-      paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "перезарядка драки (по ответу бота) · " + tip }
+      const tip = A ? `Автодраки: каждые ${st.auto.fight.min} мин, следующая через ${mmss(nx - t)}` : "";
+      paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "Откат драки" + (tip ? "\n" + tip : "") }
                                    : { auto: A, label: "Готова", title: tip });
     }
-    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `тебя вызвали на дуэль — ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
+    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` } : { hide: true, label: "" });
     if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
       const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
-      paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "ты в толпе — ждём конца сбора" })
-                                  : Object.assign(g, { call: true, label: "Сбор", title: "идёт сбор на босса — жми, чтобы присоединиться" }));
+      paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
+                                  : Object.assign(g, { call: true, label: "Сбор", title: "Сбор на босса" }));
     }
-    else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "до появления стримера" });
+    else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "Отдых стримера" });
     else paint("boss", { label: "Готов" });
     if (B.duel) {
       B.duel.querySelector(".lbl").textContent = st.myDuelCd > t ? mmss(st.myDuelCd - t) : "Дуэль";
-      B.duel.title = st.myDuelCd > t ? "твой откат дуэли" : "вызвать на дуэль — выбрать из тех, кто в чате";
+      B.duel.title = st.myDuelCd > t ? "Откат дуэли" : "Вызов на дуэль";
       renderDuel();
     }
     if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
