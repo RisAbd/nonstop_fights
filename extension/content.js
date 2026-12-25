@@ -204,7 +204,7 @@
   #nons-buttons .tbl .pop .row .nm{flex:1}
   #nons-buttons .tbl .pop .row.me{color:#f3c052;font-weight:900}
   #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
-  #nons-buttons .nb.duel{position:relative;background:#4a2330;border-color:#d4b6bf}
+  #nons-buttons .nb.duel{position:relative;background:#1e3b63;border-color:#b6c3d4}   /* как плашка дуэли на стриме */
   #nons-duelpop{display:none;position:fixed;z-index:100000;width:250px;padding:8px;border-radius:10px;
     border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
     box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:default;letter-spacing:0}
