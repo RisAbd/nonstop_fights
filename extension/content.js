@@ -222,6 +222,8 @@
   #nons-autopop input:focus,#nons-duelpop input:focus{outline:none;box-shadow:none;border-color:#a8977f}
   #nons-autopop input::selection,#nons-duelpop input::selection{background:rgba(251,243,232,.25);color:inherit}
   #nons-autopop input.bad{border-color:#e5533d}
+  #nons-autopop input.rng{width:100%;padding:0;margin:2px 0 6px;border:0;background:none;accent-color:#f3c052;cursor:pointer}
+  #nons-autopop input.rng:focus{outline:none}
   #nons-autopop .err{color:#ff8a75;font-size:11.5px;min-height:15px}
   #nons-autopop .txt{opacity:.8;font-size:11.5px}
   #nons-autopop .btns{display:flex;gap:6px;margin-top:6px}
@@ -364,9 +366,13 @@
       setTimeout(() => inp.select(), 0);
     } else if (id === "duel") {
       apop.innerHTML = `<div class="hd">Автоответ на дуэль</div>
-        <div class="txt">На вызов отвечает !го через 30 с, если ты не ответил сам.</div>
+        <div class="row">Ответ через: <b class="dv">${duelDelay()} с</b></div>
+        <input class="rng" type="range" min="10" max="50" step="1" value="${duelDelay()}">
+        <div class="txt">На вызов отвечает !го, если ты не ответил сам.</div>
         <div class="btns">${on ? '<button class="stop">Стоп</button>' : '<button class="go">Запуск</button>'}</div>`;
-      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.duel = { on: true }; saveAuto(); apop.classList.remove("open"); flash("Автоответ на дуэль включён"); tick(); };
+      const rng = apop.querySelector(".rng"), dv = apop.querySelector(".dv");
+      rng.addEventListener("input", () => { st.auto.duel.delay = +rng.value; dv.textContent = rng.value + " с"; saveAuto(); });   // помнится сразу
+      const go = apop.querySelector(".go"); if (go) go.onclick = () => { st.auto.duel = { on: true, delay: duelDelay() }; saveAuto(); apop.classList.remove("open"); flash("Автоответ на дуэль включён"); tick(); };
     } else {
       apop.innerHTML = `<div class="hd">Автобосс</div>
         <div class="txt">Вступает в сбор через 30 с.<br>Если после появления стримера сбора нет 1 мин, начинает сам.</div>
@@ -379,7 +385,7 @@
   function toggleAuto(id) {
     const A = st.auto[id];
     if (id === "fight") st.auto.fight = { on: !A.on, min: A.min || fightDefault() };
-    else st.auto[id] = { on: !A.on };
+    else st.auto[id] = Object.assign({}, A, { on: !A.on });   // настройки (задержка дуэли) сохраняются
     saveAuto(); apop?.classList.remove("open");
     flash(id === "fight" ? (st.auto.fight.on ? `Автодраки: каждые ${st.auto.fight.min} мин` : "Автодраки выключены")
         : id === "boss" ? (st.auto.boss.on ? "Автобосс включён" : "Автобосс выключен")
@@ -397,7 +403,7 @@
   function autoStep(t) {
     if (!(st.auto.fight.on || st.auto.boss.on || st.auto.duel.on) || !autoLeader(t) || !liveNow()) return;
     // 26.12: автоответ на дуэль — тебя вызвали, а ты за 30 с сам не ответил: «!го» (сами никого не вызываем)
-    if (st.auto.duel.on && st.duelUntil > t && t - (st.duelUntil - DUEL) >= 30e3 && st.duelAutoDone !== st.duelUntil) { st.duelAutoDone = st.duelUntil; send("!го"); }
+    if (st.auto.duel.on && st.duelUntil > t && t - (st.duelUntil - DUEL) >= duelDelay() * 1e3 && st.duelAutoDone !== st.duelUntil) { st.duelAutoDone = st.duelUntil; send("!го"); }
     const F = st.auto.fight;
     if (F.on) {
       const next = Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd);
@@ -412,6 +418,7 @@
                t - st.bossAvailAt < 10 * 60e3 && st.bossAutoDone !== st.bossAvailAt) { st.bossAutoDone = st.bossAvailAt; send("!босс"); }
     }
   }
+  const duelDelay = () => Math.min(50, Math.max(10, st.auto.duel.delay || 30));   // 26.12: через сколько секунд автоответ (ползунок 10–50, по умолчанию 30)
   function nextAutoFight(t) { const F = st.auto.fight; return Math.max(st.lastFightAt + (F.min || fightDefault()) * 60e3, st.fightCd); }
 
   // ---------- «Дуэль»: выбрать соперника из тех, кто сейчас пишет в чат ----------
@@ -522,7 +529,7 @@
       paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "Откат драки" + (tip ? "\n" + tip : "") }
                                    : { auto: A, label: "Готова", title: tip });
     }
-    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` + (st.auto.duel.on ? `\nАвтоответ через ${mmss(st.duelUntil - DUEL + 30e3 - t)}` : "") } : { hide: true, label: "" });
+    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` + (st.auto.duel.on ? `\nАвтоответ через ${mmss(st.duelUntil - DUEL + duelDelay() * 1e3 - t)}` : "") } : { hide: true, label: "" });
     if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
       const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
       paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
