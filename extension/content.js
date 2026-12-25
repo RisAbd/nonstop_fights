@@ -199,18 +199,25 @@
       for (const ln of String(e.data).split("\r\n")) {
         if (ln.startsWith("PING")) ws.send("PONG" + ln.slice(4));
         else if (/ (USERSTATE|ROOMSTATE) #/.test(ln)) { IRC.ready = true; IRC.failed = 0; }
+        else if (ME && ln.includes(` :${CH}!`) && ln.includes(" PRIVMSG ")) {   // вызов на дуэль мне — запомнить id сообщения
+          const id = (ln.match(/(?:^@|;)id=([^; ]+)/) || [])[1], body = ln.slice(ln.indexOf(" :", ln.indexOf(" PRIVMSG ")) + 2);
+          if (id && new RegExp(`@${me}, \\S+ предлагает выскочить по разам`, "i").test(body)) { IRC.offerId = id; IRC.offerAt = Date.now(); }
+        }
         else if (/ NOTICE \* :(Login authentication failed|Improperly formatted auth)/i.test(ln)) { IRC.failed = 9; ws.close(); }
       }
     };
     ws.onclose = () => { IRC.ws = null; IRC.ready = false; IRC.failed++; IRC.retryAt = Date.now() + Math.min(300e3, 5e3 * 2 ** Math.min(IRC.failed, 6)); };
   }
-  const ircSend = (text) => { if (!IRC.ready || !IRC.ws || IRC.ws.readyState !== 1) return false; IRC.ws.send(`PRIVMSG #${CH} :${text}`); return true; };
+  const ircSend = (text, replyTo) => { if (!IRC.ready || !IRC.ws || IRC.ws.readyState !== 1) return false;
+    IRC.ws.send(`${replyTo ? `@reply-parent-msg-id=${replyTo} ` : ""}PRIVMSG #${CH} :${text}`); return true; };
 
   // auto — команду шлёт автоматика. 26.12: автоответ на дуэль не ушёл, пока хозяин набирал своё сообщение. Теперь:
   // в поле остался текст, а хозяин не печатает — текст убирается, команда уходит, текст возвращается.
   // Печатает — его не трогаем; автоматика пробует снова через 2 с. Возвращает true, если команда пошла на отправку.
   function send(cmd, auto) {
-    if (ircSend(cmd)) return true;   // напрямую в чат — поле ввода не нужно
+    // 26.12: «!го» — ответом (reply) на сообщение бота с вызовом, как это делают руками
+    const replyTo = cmd === "!го" && IRC.offerId && Date.now() - IRC.offerAt < 65e3 ? IRC.offerId : "";
+    if (ircSend(cmd, replyTo)) return true;   // напрямую в чат — поле ввода не нужно
     const input = document.querySelector("[data-a-target='chat-input']");
     if (!input) { if (!auto) flash("Нет поля ввода чата"); return false; }
     let before = clean(input), draft = "";
@@ -261,6 +268,7 @@
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
+  #nons-buttons .nb.auto.hot{animation:nbspin 2.2s linear infinite,nbpulse 1s ease-in-out infinite}
   /* сбор на босса — как плашка сбора на стриме: винный фон, «• 7 чел. • 0:15» золотом, полоска времени; пока не вписался — пульсирует */
   #nons-buttons .nb.gather{--bg:#5c1d25;background:var(--bg);border-color:#d9c8c5;justify-content:flex-start}
   #nons-buttons .nb.call{animation:nbgather 1.6s ease-in-out infinite}
@@ -375,7 +383,7 @@
     tbl.innerHTML = '📊<div class="pop"></div>';
     tbl.addEventListener("click", (e) => { if (!e.target.closest(".pop")) send("!таблица"); });
     tbl.addEventListener("mouseenter", renderTable);
-    panel.append(tbl, mk("go", "go", "!го"), mkDuel(), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+    panel.append(tbl, mkDuel(), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // 26.12: «!го» — внутри «Дуэль», пока висит вызов
   }
   // ---------- автодраки / автобосс (26.12, хозяин; nons на стриме: «делай что хочешь») ----------
   // Автодрака: «!драка» раз в N минут (N ≥ 20; по умолчанию — откат драки из описания канала + 5, не нашлось — 35),
@@ -515,6 +523,7 @@
     const placePop = () => { const r = b.getBoundingClientRect(); dpop.style.top = (r.bottom + 6) + "px"; dpop.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; };
     b.addEventListener("click", (e) => {
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); dpop.classList.remove("open"); openAuto("duel", b); return; }
+      if (st.duelUntil > now()) { dpop.classList.remove("open"); send("!го"); return; }   // висит вызов — принять
       if (dpop.classList.toggle("open")) { placePop(); dinput.value = ""; dsel = 0; renderDuel(); setTimeout(() => dinput.focus(), 0); }
     });
     b.addEventListener("contextmenu", (e) => { e.preventDefault(); toggleAuto("duel"); });
@@ -614,7 +623,6 @@
       paint("fight", st.fightCd > t ? { auto: A, off: true, label: mmss(st.fightCd - t), title: "Откат драки" + (tip ? "\n" + tip : "") }
                                    : { auto: A, label: "Готова", title: tip });
     }
-    paint("go", st.duelUntil > t ? { hot: true, label: `@${st.duelFrom}`, title: `Вызов на дуэль, осталось ${mmss(st.duelUntil - t)}` + (st.auto.duel.on ? `\nАвтоответ через ${mmss(st.duelUntil - DUEL + duelDelay() * 1e3 - t)}` : "") } : { hide: true, label: "" });
     if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
       const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
       paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
@@ -623,8 +631,12 @@
     else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "Отдых стримера" });
     else paint("boss", { label: "Готов" });
     if (B.duel) {
-      B.duel.querySelector(".lbl").textContent = st.myDuelCd > t ? mmss(st.myDuelCd - t) : "Дуэль";
-      B.duel.title = st.myDuelCd > t ? "Откат дуэли" : "Вызов на дуэль";
+      const ch = st.duelUntil > t;   // тебя вызвали: кнопка — «@ник [!го]», клик принимает (как плашка на стриме)
+      B.duel.querySelector(".lbl").textContent = ch ? `@${st.duelFrom}` : st.myDuelCd > t ? mmss(st.myDuelCd - t) : "Дуэль";
+      B.duel.querySelector(".cmd").textContent = ch ? "!го" : "!дуэль";
+      B.duel.classList.toggle("hot", ch);
+      B.duel.title = ch ? `Вызов от ${st.duelFrom}, осталось ${mmss(st.duelUntil - t)}` + (st.auto.duel.on ? `\nАвтоответ через ${mmss(Math.max(0, st.duelUntil - DUEL + duelDelay() * 1e3 - t))}` : "")
+                        : st.myDuelCd > t ? "Откат дуэли" : "Вызов на дуэль";
       B.duel.classList.toggle("auto", !!st.auto.duel.on);
       renderDuel();
     }
