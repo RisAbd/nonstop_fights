@@ -273,7 +273,7 @@
   #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:3px;font-weight:800;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
-  #nons-buttons .nb.dead{opacity:.6;justify-content:flex-start}
+  #nons-buttons .nb.dead{filter:grayscale(.85) brightness(.8);justify-content:flex-start}   /* неактивна: тёмная и серая, а не бледная на белом */
   #nons-buttons .nb.dead .cmd{order:-1}   /* «!босс» — первым словом фразы, как на плашках стрима */
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
   #nons-buttons .nb.auto.hot{animation:nbspin 2.2s linear infinite,nbpulse 1s ease-in-out infinite}
