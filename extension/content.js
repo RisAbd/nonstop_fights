@@ -131,7 +131,10 @@
     const key = (u + "|" + text).slice(0, 200) + "|" + (tsEl ? tsEl.textContent.trim() : "");
     const disp = (line.querySelector(".chat-author__display-name")?.textContent || "").trim();
     if (live) { if (tsEl) st.seen[key] = 1; onLine(u, text, now(), disp); }
-    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t, disp, true); } }
+    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t, disp, true); }
+      // уже разобранную строку повторно не разбираем, но «в больнице» — состояние на весь эфир, без привязки ко времени:
+      // берём и из неё (иначе после обновления дополнения кнопка «забывала» больницу)
+      else if (t && u.toLowerCase() === CH && /стример в больнице до конца эфира/i.test(text) && !st.bossDead && !(st.bossGatherAt > t)) st.bossDead = t; }
   }
   const LINE = ".chat-line__message, [data-a-target='chat-line-message']";
   function parseNode(n) {
