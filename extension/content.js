@@ -186,12 +186,12 @@
       linear-gradient(to right,#000,transparent 4px),linear-gradient(to left,#000,transparent 4px);
     animation:nbspin 2.2s linear infinite}
   #nons-buttons .nb.auto:not(.gather) > *{position:relative;z-index:1}
-  /* уголки по краям — «эту кнопку можно поставить на автомат» (правый клик), как у способностей питомца в WoW */
+  /* жёлтые треугольники в углах — «эту кнопку можно поставить на автомат» (правый клик), как у способностей питомца в WoW */
   #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
   #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
-  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:1px;border:2px solid #f3c052;border-radius:5px;pointer-events:none;
-    mask:linear-gradient(#000 0 0) top left/11px 11px no-repeat,linear-gradient(#000 0 0) top right/11px 11px no-repeat,
-      linear-gradient(#000 0 0) bottom left/11px 11px no-repeat,linear-gradient(#000 0 0) bottom right/11px 11px no-repeat}
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:2;
+    background:linear-gradient(135deg,#ffd84a 0 5.5px,transparent 6px) top left/8px 8px no-repeat,linear-gradient(225deg,#ffd84a 0 5.5px,transparent 6px) top right/8px 8px no-repeat,
+      linear-gradient(45deg,#ffd84a 0 5.5px,transparent 6px) bottom left/8px 8px no-repeat,linear-gradient(315deg,#ffd84a 0 5.5px,transparent 6px) bottom right/8px 8px no-repeat}
   @keyframes nbspin{to{--nba:360deg}}
   #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
     color:#fbf3e8;font:600 12.5px/1.45 "Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
@@ -238,7 +238,9 @@
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
-  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:8.5px}
+  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:9.5px;
+    background:linear-gradient(135deg,#ffd84a 0 7px,transparent 7.5px) top left/10px 10px no-repeat,linear-gradient(225deg,#ffd84a 0 7px,transparent 7.5px) top right/10px 10px no-repeat,
+      linear-gradient(45deg,#ffd84a 0 7px,transparent 7.5px) bottom left/10px 10px no-repeat,linear-gradient(315deg,#ffd84a 0 7px,transparent 7.5px) bottom right/10px 10px no-repeat}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
