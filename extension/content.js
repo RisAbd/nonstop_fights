@@ -178,7 +178,11 @@
   #nons-buttons .nb.auto:not(.gather){border-color:transparent;
     background:linear-gradient(#3a2a1b,#3a2a1b) padding-box,
       conic-gradient(from var(--nba),#8a7560 0deg,#ffe08a 28deg,#fff8dc 36deg,#ffe08a 44deg,#8a7560 80deg 180deg,#ffe08a 208deg,#fff8dc 216deg,#ffe08a 224deg,#8a7560 260deg) border-box;
-    animation:nbspin 2.2s linear infinite;box-shadow:0 0 6px rgba(255,224,138,.35)}
+    animation:nbspin 2.2s linear infinite;
+    /* свечение наружу (тень, размер кнопки не меняет): два ореола бегут вслед за огоньками + ровная подсветка */
+    box-shadow:calc(sin(var(--nba) + 36deg) * 6px) calc(cos(var(--nba) + 36deg) * -6px) 12px 1px rgba(255,210,100,.85),
+      calc(sin(var(--nba) + 216deg) * 6px) calc(cos(var(--nba) + 216deg) * -6px) 12px 1px rgba(255,210,100,.85),
+      0 0 10px 2px rgba(255,214,120,.45)}
   @keyframes nbspin{to{--nba:360deg}}
   #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
     color:#fbf3e8;font:600 12.5px/1.45 "Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
