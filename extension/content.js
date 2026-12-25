@@ -7,19 +7,37 @@
   const ME = ((document.cookie.match(/(?:^|;\s*)login=([^;]+)/) || [])[1] || "").toLowerCase();   // ник вошедшего в Twitch (cookie login)
   const KEY = "nonsButtons:" + ME;
   const FIGHT_CD = 15 * 60e3, BOSS_REST = 45 * 60e3, GATHER = 60e3, DUEL = 60e3;
-  const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null },
+  const DUEL_CD = 30 * 60e3;   // откат дуэли у обоих после боя — по логам чата ~30 мин (бот «у X кд на дуэль ещё N мин» уточняет)
+  const BOTS = /^(nons_t0p|streamelements|nightbot|moobot|wizebot|fossabot|soundalerts|sery_bot|botrixoficial|.*bot)$/i;
+  const st = Object.assign({ fightCd: 0, bossRest: 0, bossGather: 0, bossJoined: 0, duelUntil: 0, duelFrom: "", seen: {}, table: null,
+                             users: {}, ucd: {}, myDuelCd: 0, offers: {} },
     JSON.parse(localStorage.getItem(KEY) || "{}"));
-  const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+  const save = () => {
+    const t = Date.now();
+    for (const [k, v] of Object.entries(st.users)) if (t - v.t > 4 * 3600e3) delete st.users[k];   // кто не писал 4 ч — забыть
+    for (const [k, v] of Object.entries(st.ucd)) if (v < t) delete st.ucd[k];
+    for (const [k, v] of Object.entries(st.offers)) if (t - v.t > 120e3) delete st.offers[k];
+    localStorage.setItem(KEY, JSON.stringify(st));
+  };
   const now = () => Date.now();
   const onChannel = () => new RegExp(`^/(popout/)?${CH}(/|$)`, "i").test(location.pathname);
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const me = ME ? esc(ME) : "(?!x)x";   // не вошёл в Twitch — личные ответы бота не разбираем
 
   // ---------- разбор строк чата (t — время строки: живые = сейчас, история — по метке времени, если она видна) ----------
-  function onLine(user, text, t) {
+  function duelDone(a, b, t) {   // дуэль состоялась — у обоих откат
+    for (const x of [a, b]) if (x) { st.ucd[x] = Math.max(st.ucd[x] || 0, t + DUEL_CD); if (x === ME) st.myDuelCd = Math.max(st.myDuelCd, t + DUEL_CD); }
+  }
+  function onLine(user, text, t, disp) {
     user = (user || "").toLowerCase();
     let m;
+    if (user && user !== ME && !BOTS.test(user)) st.users[user] = { n: disp || (st.users[user] || {}).n || user, t: Math.max(t, (st.users[user] || {}).t || 0) };
     if (user === CH) {
+      // дуэли (для кнопки «Дуэль»): кто кого вызвал, кто принял, у кого откат
+      if ((m = text.match(/@(\w+):?, (\w+):? предлагает выскочить по разам/i))) st.offers[m[1].toLowerCase()] = { from: m[2].toLowerCase(), t };
+      if ((m = text.match(/(\w+):? принял другую дуэль/i))) duelDone(m[1].toLowerCase(), null, t);
+      if ((m = text.match(/у @?(\w+) кд на дуэль ещё (\d+) мин/i))) { const x = m[1].toLowerCase(), hi = t + (+m[2]) * 60e3; if (!(st.ucd[x] > hi - 60e3 && st.ucd[x] <= hi)) st.ucd[x] = hi; }
+      if ((m = text.match(new RegExp(`@${me}\\b.*кд на !дуэль ещё (\\d+) мин`, "i")))) { const hi = t + (+m[1]) * 60e3; if (!(st.myDuelCd > hi - 60e3 && st.myDuelCd <= hi)) st.myDuelCd = hi; }
       // «кд ещё N мин» — бот округляет вверх, так что это верхняя граница; точное время (от своей !драка) не трогаем,
       // если оно в эту минуту попадает, иначе верим боту
       if ((m = text.match(new RegExp(`@?${me}\\b.*кд на !драка ещё (\\d+) мин`, "i")))) { const hi = t + (+m[1]) * 60e3; if (!(st.fightCd > hi - 60e3 && st.fightCd <= hi)) st.fightCd = hi; }
@@ -43,7 +61,11 @@
         const rows = [...m[2].matchAll(/(\d+)\.\s*(\S+)\s+(\d+)/g)].map((r) => [+r[1], r[2], +r[3]]);
         if (rows.length) st.table = { t, season: +m[1], rows };
       }
-    } else if (user === ME) {
+    }
+    if (user !== CH && /^!го(?=\s|$)/i.test(text)) {   // принял вызов — бой
+      const o = st.offers[user]; if (o && t - o.t < 70e3) { duelDone(user, o.from, t); delete st.offers[user]; }
+    }
+    if (user === ME) {
       // бот часто молчит, когда драка состоялась сразу (соперник уже ждал) — считаем её от своей команды;
       // не вышло — бот ответит «кд ещё N мин» или «соперника не нашлось», и таймер поправится
       if (/^!драка(?=\s|$)/i.test(text) && !(st.fightCd > t)) st.fightCd = t + FIGHT_CD;
@@ -69,8 +91,9 @@
     const text = (body.innerText || body.textContent || "").replace(/\s+/g, " ").trim();
     if (!text) return;
     const key = (u + "|" + text).slice(0, 200);
-    if (live) { onLine(u, text, now()); }
-    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t); } }
+    const disp = (line.querySelector(".chat-author__display-name")?.textContent || "").trim();
+    if (live) { onLine(u, text, now(), disp); }
+    else { const t = lineTime(line); if (t && !st.seen[key]) { st.seen[key] = 1; onLine(u, text, t, disp); } }
   }
   const LINE = ".chat-line__message, [data-a-target='chat-line-message']";
   function parseNode(n) {
@@ -150,10 +173,26 @@
   #nons-buttons .tbl .pop .row .nm{flex:1}
   #nons-buttons .tbl .pop .row.me{color:#f3c052;font-weight:900}
   #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
+  #nons-buttons .nb.duel{position:relative;background:#4a2330;border-color:#d4b6bf}
+  #nons-duelpop{display:none;position:fixed;z-index:100000;width:250px;padding:8px;border-radius:10px;
+    border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
+    box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:default;letter-spacing:0}
+  #nons-duelpop.open{display:block}
+  #nons-duelpop input{width:100%;box-sizing:border-box;padding:5px 8px;margin-bottom:6px;border-radius:6px;border:1px solid #c4b8ab;
+    background:#3a2a1b;color:#fbf3e8;font:600 12.5px "Inter","Roobert",sans-serif;outline:none}
+  #nons-duelpop .lst{max-height:230px;overflow-y:auto}
+  #nons-duelpop .u{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:5px;cursor:pointer;white-space:nowrap}
+  #nons-duelpop .u:hover,#nons-duelpop .u.sel{background:#4d3721}
+  #nons-duelpop .u .nm{overflow:hidden;text-overflow:ellipsis}
+  #nons-duelpop .u .s{flex:none;color:#9fd38a}
+  #nons-duelpop .u.cd{cursor:default;opacity:.5}
+  #nons-duelpop .u.cd .s{color:#fbf3e8}
+  #nons-duelpop .hint{opacity:.6;font-size:11px;margin-top:6px}
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 156px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
+  #nons-buttons.top .nb.duel{flex:0 0 138px}
   #nons-buttons.top .nb.go{flex:0 1 auto;max-width:240px}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
   const B = {};
@@ -175,7 +214,64 @@
     tbl.innerHTML = '📊<div class="pop"></div>';
     tbl.addEventListener("click", (e) => { if (!e.target.closest(".pop")) send("!таблица"); });
     tbl.addEventListener("mouseenter", renderTable);
-    panel.append(tbl, mk("go", "go", "!го"), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+    panel.append(tbl, mk("go", "go", "!го"), mkDuel(), mk("fight", "fight", "!драка"), mk("boss", "boss", "!босс"), note);   // «го» слева: появляется/прячется, не сдвигая остальные
+  }
+  // ---------- «Дуэль»: выбрать соперника из тех, кто сейчас пишет в чат ----------
+  // 25.12, хозяин: кнопка дуэли со списком сидящих в чате, мини-поиск, у кого откат — видно.
+  // Полный список зрителей Twitch даёт только модераторам, поэтому список — кто писал в чат (как автодополнение по @).
+  let dpop, dinput, dlist, dsel = 0;
+  function mkDuel() {
+    const b = document.createElement("div");
+    b.className = "nb duel";
+    b.innerHTML = `<span class="lbl">Дуэль</span><span class="cmd">!дуэль</span>`;
+    dpop = document.getElementById("nons-duelpop") || document.createElement("div"); dpop.id = "nons-duelpop";   // в body поверх всего: внутри шапки его перекрывали теги стрима
+    dpop.innerHTML = '<input type="text" placeholder="ник…" spellcheck="false"><div class="lst"></div><div class="hint">Enter — первый · Esc — закрыть</div>';
+    dinput = dpop.querySelector("input"); dlist = dpop.querySelector(".lst");
+    document.body.append(dpop);
+    const placePop = () => { const r = b.getBoundingClientRect(); dpop.style.top = (r.bottom + 6) + "px"; dpop.style.left = Math.max(8, Math.min(r.left, innerWidth - 260)) + "px"; };
+    b.addEventListener("click", () => {
+      if (dpop.classList.toggle("open")) { placePop(); dinput.value = ""; dsel = 0; renderDuel(); setTimeout(() => dinput.focus(), 0); }
+    });
+    window.addEventListener("scroll", () => { if (dpop.classList.contains("open")) placePop(); }, true);
+    dinput.addEventListener("input", () => { dsel = 0; renderDuel(); });
+    dinput.addEventListener("keydown", (e) => {
+      e.stopPropagation();   // чтобы горячие клавиши Twitch не перехватывали ввод
+      const rows = [...dlist.querySelectorAll(".u:not(.cd)")];
+      if (e.key === "Escape") dpop.classList.remove("open");
+      else if (e.key === "ArrowDown") { dsel = Math.min(dsel + 1, rows.length - 1); renderDuel(true); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { dsel = Math.max(dsel - 1, 0); renderDuel(true); e.preventDefault(); }
+      else if (e.key === "Enter" && rows[dsel]) { challenge(rows[dsel].dataset.login); e.preventDefault(); }
+    });
+    dlist.addEventListener("click", (e) => { const r = e.target.closest(".u"); if (r && !r.classList.contains("cd")) challenge(r.dataset.login); });
+    document.addEventListener("mousedown", (e) => { if (dpop.classList.contains("open") && !b.contains(e.target) && !dpop.contains(e.target)) dpop.classList.remove("open"); });
+    B.duel = b; return b;
+  }
+  function challenge(login) {
+    dpop.classList.remove("open");
+    if (st.myDuelCd > now()) flash("у тебя самого откат дуэли");
+    send(`!дуэль @${login}`);
+  }
+  function duelRows() {
+    const t = now(), q = (dinput.value || "").trim().toLowerCase().replace(/^@/, "");
+    const horizon = q ? 4 * 3600e3 : 3600e3;   // без поиска — кто писал за час; с поиском — за 4 часа
+    return Object.entries(st.users)
+      .filter(([k, v]) => t - v.t < horizon && (!q || k.includes(q) || v.n.toLowerCase().includes(q)))
+      .map(([k, v]) => ({ login: k, name: v.n, seen: v.t, cd: Math.max(0, (st.ucd[k] || 0) - t) }))
+      .sort((a, b) => (a.cd > 0) - (b.cd > 0) || (a.cd > 0 ? a.cd - b.cd : b.seen - a.seen))
+      .slice(0, 80);
+  }
+  function renderDuel(keyNav) {
+    if (!dpop || !dpop.classList.contains("open")) return;
+    const top = dlist.scrollTop;   // раз в секунду список перерисовывается (таймеры) — не сбивать прокрутку
+    const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const rows = duelRows(); let i = 0;
+    dlist.innerHTML = rows.length ? rows.map((r) => {
+      const cls = r.cd > 0 ? "u cd" : "u" + (i++ === dsel ? " sel" : "");
+      return `<div class="${cls}" data-login="${h(r.login)}" title="${r.cd > 0 ? "откат дуэли ещё " + mmss(r.cd) : "вызвать @" + h(r.name)}">` +
+        `<span class="nm">${h(r.name)}</span><span class="s">${r.cd > 0 ? mmss(r.cd) : "свободен"}</span></div>`;
+    }).join("") : '<div class="hint">Пока никого не видел в чате' + (dinput.value ? " с таким ником" : "") + "</div>";
+    dlist.scrollTop = top;
+    const sel = dlist.querySelector(".u.sel"); if (keyNav && sel) sel.scrollIntoView({ block: "nearest" });
   }
   function renderTable() {   // последняя таблица, которую бот показывал в чате
     const pop = panel && panel.querySelector(".tbl .pop"); if (!pop) return;
@@ -188,7 +284,7 @@
       `<div class="ft">${ago < 1 ? "только что" : ago + " мин назад"} · клик — обновить</div>`;
   }
   function place() {
-    if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); return; }
+    if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
     if (!panel) build();
     // 16.12, хозяин: на странице канала — под кнопками Subscribe/Gift/Bits (справа, в линию); во всплывающем чате — под кнопками чата
     const hdr = document.querySelector("[data-target='channel-header-right']");
@@ -225,6 +321,11 @@
     else if (st.bossGather > t) paint("boss", { off: true, label: "В толпе" });
     else if (st.bossRest > t) paint("boss", { off: true, label: mmss(st.bossRest - t), title: "до появления стримера" });
     else paint("boss", { label: "Готов" });
+    if (B.duel) {
+      B.duel.querySelector(".lbl").textContent = st.myDuelCd > t ? mmss(st.myDuelCd - t) : "Дуэль";
+      B.duel.title = st.myDuelCd > t ? "твой откат дуэли" : "вызвать на дуэль — выбрать из тех, кто в чате";
+      renderDuel();
+    }
     if (note && noteT && t > noteT) { note.textContent = ""; noteT = 0; }
   }
   setInterval(tick, 1000);
