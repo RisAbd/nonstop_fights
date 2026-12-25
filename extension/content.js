@@ -163,11 +163,11 @@
   #nons-buttons:not(.top) .nb.go{flex-basis:100%}   /* узкое окно чата: «го» с ником — отдельной строкой сверху */
   #nons-buttons .nb{flex:1 0 auto;display:flex;align-items:center;justify-content:space-between;gap:3px;height:24px;padding:0 2px 0 7px;
     border-radius:8px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;
-    font:900 11.5px/1 "Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
+    font:800 11.5px/1 "Golos Text","Inter","Roobert",sans-serif;letter-spacing:-.2px;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;
     box-shadow:0 1px 3px rgba(0,0,0,.35)}
   #nons-buttons .nb:hover{filter:brightness(1.12)}
   #nons-buttons .nb .lbl{flex:none;white-space:nowrap;line-height:1.35;padding:1px 0}
-  #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:5px;font-weight:900;color:#2a1d05;background:#f3c052}
+  #nons-buttons .nb .cmd{flex:none;line-height:1.2;padding:3px 5px;border-radius:5px;font-weight:800;color:#2a1d05;background:#f3c052}
   #nons-buttons .nb.go{background:#1e3b63;border-color:#b6c3d4}
   #nons-buttons .nb.off{cursor:default}
   #nons-buttons .nb.hot{animation:nbpulse 1s ease-in-out infinite}
@@ -186,24 +186,24 @@
       linear-gradient(to right,#000,transparent 4px),linear-gradient(to left,#000,transparent 4px);
     animation:nbspin 2.2s linear infinite}
   #nons-buttons .nb.auto:not(.gather) > *{position:relative;z-index:1}
-  /* жёлтые треугольники в углах — «эту кнопку можно поставить на автомат» (правый клик), как у способностей питомца в WoW */
+  /* жёлтые уголки-линии по углам (~10px по каждой стороне) — «эту кнопку можно поставить на автомат» (правый клик) */
   #nons-buttons .nb.fight,#nons-buttons .nb.boss{position:relative}
   #nons-buttons .nb.fight > *,#nons-buttons .nb.boss > *{position:relative;z-index:1}
-  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:2;
-    background:linear-gradient(135deg,#ffd84a 0 5.5px,transparent 6px) top left/8px 8px no-repeat,linear-gradient(225deg,#ffd84a 0 5.5px,transparent 6px) top right/8px 8px no-repeat,
-      linear-gradient(45deg,#ffd84a 0 5.5px,transparent 6px) bottom left/8px 8px no-repeat,linear-gradient(315deg,#ffd84a 0 5.5px,transparent 6px) bottom right/8px 8px no-repeat}
+  #nons-buttons .nb.fight::before,#nons-buttons .nb.boss::before{content:"";position:absolute;inset:0;border:2px solid #ffd84a;border-radius:6px;pointer-events:none;z-index:2;
+    --lw:15px;--lh:7px;mask:linear-gradient(#000 0 0) top left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) top right/var(--lw) var(--lh) no-repeat,
+      linear-gradient(#000 0 0) bottom left/var(--lw) var(--lh) no-repeat,linear-gradient(#000 0 0) bottom right/var(--lw) var(--lh) no-repeat}
   @keyframes nbspin{to{--nba:360deg}}
   #nons-autopop{display:none;position:fixed;z-index:100000;width:230px;padding:10px;border-radius:10px;border:2px solid #c4b8ab;background:#2b1f14;
-    color:#fbf3e8;font:600 12.5px/1.45 "Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+    color:#fbf3e8;font:600 12.5px/1.45 "Golos Text","Inter","Roobert",sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.5)}
   #nons-autopop.open{display:block}
   #nons-autopop .hd{font-weight:900;color:#f3c052;margin-bottom:6px}
   #nons-autopop .row{display:flex;align-items:center;gap:6px;margin:6px 0}
-  #nons-autopop input{width:64px;padding:4px 6px;border-radius:6px;border:1px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:700 13px "Inter",sans-serif}
+  #nons-autopop input{width:64px;padding:4px 6px;border-radius:6px;border:1px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:700 13px "Golos Text","Inter",sans-serif}
   #nons-autopop input.bad{border-color:#e5533d}
   #nons-autopop .err{color:#ff8a75;font-size:11.5px;min-height:15px}
   #nons-autopop .txt{opacity:.8;font-size:11.5px}
   #nons-autopop .btns{display:flex;gap:6px;margin-top:6px}
-  #nons-autopop button{flex:1;padding:5px 8px;border-radius:7px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:900 12px "Inter",sans-serif;cursor:pointer}
+  #nons-autopop button{flex:1;padding:5px 8px;border-radius:7px;border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:900 12px "Golos Text","Inter",sans-serif;cursor:pointer}
   #nons-autopop button.go{background:#f3c052;color:#2a1d05;border-color:#f3c052}
   @keyframes nbpulse{50%{box-shadow:0 0 10px 2px rgba(243,192,82,.85)}}
   #nons-buttons .note{display:none}
@@ -211,7 +211,7 @@
     font-size:13px;cursor:pointer;opacity:.45;user-select:none}
   #nons-buttons .tbl:hover{opacity:1}
   #nons-buttons .tbl .pop{display:none;position:absolute;right:0;top:28px;z-index:9999;min-width:220px;padding:8px 10px;border-radius:10px;
-    border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:600 12px/1.5 "Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
+    border:2px solid #c4b8ab;background:#3a2a1b;color:#fbf3e8;font:600 12px/1.5 "Golos Text","Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
     box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default;text-align:left}
   #nons-buttons .tbl:hover .pop{display:block}
   #nons-buttons .tbl .pop .hd{font-weight:900;color:#f3c052;margin-bottom:4px;white-space:nowrap}
@@ -222,11 +222,11 @@
   #nons-buttons .tbl .pop .ft{margin-top:4px;opacity:.6;font-size:11px;white-space:nowrap}
   #nons-buttons .nb.duel{position:relative;background:#1e3b63;border-color:#b6c3d4}   /* как плашка дуэли на стриме */
   #nons-duelpop{display:none;position:fixed;z-index:100000;width:250px;padding:8px;border-radius:10px;
-    border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
+    border:2px solid #c4b8ab;background:#2b1f14;color:#fbf3e8;font:600 12.5px/1.4 "Golos Text","Inter","Roobert",sans-serif;font-variant-numeric:tabular-nums;
     box-shadow:0 6px 18px rgba(0,0,0,.5);cursor:default;letter-spacing:0}
   #nons-duelpop.open{display:block}
   #nons-duelpop input{width:100%;box-sizing:border-box;padding:5px 8px;margin-bottom:6px;border-radius:6px;border:1px solid #c4b8ab;
-    background:#3a2a1b;color:#fbf3e8;font:600 12.5px "Inter","Roobert",sans-serif;outline:none}
+    background:#3a2a1b;color:#fbf3e8;font:600 12.5px "Golos Text","Inter","Roobert",sans-serif;outline:none}
   #nons-duelpop .lst{max-height:230px;overflow-y:auto}
   #nons-duelpop .u{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:5px;cursor:pointer;white-space:nowrap}
   #nons-duelpop .u:hover,#nons-duelpop .u.sel{background:#4d3721}
@@ -238,9 +238,7 @@
   #nons-buttons.top{justify-content:flex-end;gap:8px;padding:8px 0 0}
   #nons-buttons.top .nb{flex:0 0 auto;min-width:160px;height:34px;padding:0 4px 0 12px;gap:8px;border-width:2.5px;border-radius:12px;font-size:14px;letter-spacing:0}
   #nons-buttons.top .nb .cmd{padding:4px 9px;border-radius:7px}
-  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:9.5px;
-    background:linear-gradient(135deg,#ffd84a 0 7px,transparent 7.5px) top left/10px 10px no-repeat,linear-gradient(225deg,#ffd84a 0 7px,transparent 7.5px) top right/10px 10px no-repeat,
-      linear-gradient(45deg,#ffd84a 0 7px,transparent 7.5px) bottom left/10px 10px no-repeat,linear-gradient(315deg,#ffd84a 0 7px,transparent 7.5px) bottom right/10px 10px no-repeat}
+  #nons-buttons.top .nb.fight::before,#nons-buttons.top .nb.boss::before{border-radius:9.5px;--lw:20px;--lh:10px}
   #nons-buttons.abs{position:absolute;right:0;top:calc(100% + 4px);z-index:10;padding:0}
   #nons-buttons.top .nb.go{max-width:none}   /* «го» — по ширине ника */`;
   let panel, note, noteT = 0;
@@ -258,6 +256,9 @@
   }
   function build() {
     const style = document.getElementById("nons-buttons-css") || document.head.appendChild(Object.assign(document.createElement("style"), { id: "nons-buttons-css" }));
+    // 26.12: шрифт как на плашках у nons — Golos Text с Google Fonts; не загрузился — остаётся Inter (шрифт Twitch)
+    if (!document.getElementById("nons-buttons-font")) document.head.append(Object.assign(document.createElement("link"),
+      { id: "nons-buttons-font", rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Golos+Text:wght@600;700;800;900&display=swap" }));
     style.textContent = css + `#nons-buttons:not([data-gen="${GEN}"]),#nons-duelpop:not([data-gen="${GEN}"]){display:none!important}`;   // ряд старой копии — спрятать
     panel = document.createElement("div"); panel.id = "nons-buttons"; panel.dataset.gen = GEN;
     note = document.createElement("div"); note.className = "note";
