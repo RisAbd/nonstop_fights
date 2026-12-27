@@ -280,6 +280,10 @@
   /* сбор на босса — как плашка сбора на стриме: винный фон, «• 7 чел. • 0:15» золотом, полоска времени; пока не вписался — пульсирует */
   #nons-buttons .nb.gather{--bg:#5c1d25;background:var(--bg);border-color:#d9c8c5;justify-content:flex-start}
   #nons-buttons .nb.call{animation:nbgather 1.6s ease-in-out infinite}
+  /* 27.12: уже в толпе — зелёная, со ✓, не мигает и не нажимается (от «Сбор» отличается сразу) */
+  #nons-buttons .nb.gather.joined{--bg:#1f4a2a;border-color:#9fd38a}
+  #nons-buttons .nb.gather.joined .lbl{color:#c9f2b8}
+  #nons-buttons .nb.gather.joined .cmd{background:#9fd38a;color:#173a20}
   @keyframes nbgather{50%{filter:brightness(1.18)}}
   #nons-buttons .nb .ext{flex:none;color:#f3c052;white-space:nowrap}
   #nons-buttons .nb .ext:empty{display:none}
@@ -606,7 +610,7 @@
     const hb = host.getBoundingClientRect(), pb = panel.getBoundingClientRect();
     if (!panel.classList.contains("abs") && pb.top < hb.bottom - 2) { host.style.position = "relative"; panel.classList.add("abs"); host.append(panel); }
   }
-  function paint(id, { off, hot, gather, call, auto, dead, label, title, hide, ext, bar }) {
+  function paint(id, { off, hot, gather, call, auto, dead, joined, label, title, hide, ext, bar }) {
     const b = B[id]; if (!b) return;
     b.style.display = hide ? "none" : "";
     b.classList.toggle("off", !!off); b.classList.toggle("hot", !!hot); b.classList.toggle("gather", !!gather); b.classList.toggle("call", !!call);
@@ -614,6 +618,7 @@
     const br = b.querySelector(".bar"); if (br) br.style.width = bar ? `calc((100% - 14px) * ${Math.max(0, Math.min(1, bar))})` : "0";
     b.classList.toggle("auto", !dead && !!(auto || (id === "boss" && st.auto.boss.on)));   // в больнице — без огоньков
     b.classList.toggle("dead", !!dead);
+    b.classList.toggle("joined", !!joined);
     b.querySelector(".lbl").textContent = label; b.title = title || "";
   }
   function tick() {
@@ -635,7 +640,7 @@
     }
     if (st.bossGather > t) {   // 26.12: как плашка сбора на стриме — «Сбор [!босс] • 7 чел. • 0:15», полоска оставшегося времени
       const left = st.bossGather - t, g = { gather: true, ext: `• ${Math.max(1, st.crowd.length)} чел. • ${mmss(left)}`, bar: left / GATHER };
-      paint("boss", st.bossJoined ? Object.assign(g, { off: true, label: "В толпе", title: "Ты в толпе" })
+      paint("boss", st.bossJoined ? Object.assign(g, { off: true, joined: true, label: "✓ В толпе", title: "Ты в толпе" })
                                   : Object.assign(g, { call: true, label: "Сбор", title: "Сбор на босса" }));
     }
     else if (st.bossDead) paint("boss", { off: true, dead: true, label: "в больнице 🤕", title: "Стример в больнице до конца эфира" });   // «[!босс] в больнице 🤕»
