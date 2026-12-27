@@ -589,8 +589,8 @@
     const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     pop.innerHTML = `<div class="hd">Топ сезона ${T.season}</div>` +
       T.rows.map(([n, nm, sc]) => `<div class="row${nm.toLowerCase() === ME ? " me" : ""}"><span class="n">${n}.</span><span class="nm">${h(nm)}</span><span>${sc}</span></div>`).join("") +
-      (moved ? `<div class="ft old">Устарел: после получения дрались ${moved} из топа</div>` : "") +
-      `<div class="ft">Получен ${agoTxt}. Клик: обновить</div>`;
+      (moved ? `<div class="ft old">Устарела</div>` : "") +   // 27.12, хозяин: без «кто дрался» — просто «устарела»
+      `<div class="ft">Получена ${agoTxt}. Клик: обновить</div>`;
   }
   function place() {
     if (!onChannel()) { document.getElementById("nons-buttons")?.remove(); document.getElementById("nons-duelpop")?.classList.remove("open"); return; }
