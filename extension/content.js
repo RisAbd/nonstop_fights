@@ -222,8 +222,8 @@
   // Печатает — его не трогаем; автоматика пробует снова через 2 с. Возвращает true, если команда пошла на отправку.
   function send(cmd, auto) {
     // 26.12: «!го» — ответом (reply) на сообщение бота с вызовом, как это делают руками
-    const replyTo = cmd === "!го" && IRC.offerId && Date.now() - IRC.offerAt < 65e3 ? IRC.offerId : "";
-    if (ircSend(cmd, replyTo)) return true;   // напрямую в чат — поле ввода не нужно
+    // 31.12, хозяин: «!го» ответом (reply) не срабатывает — шлём обычным сообщением, без reply-parent-msg-id
+    if (ircSend(cmd, "")) return true;   // напрямую в чат — поле ввода не нужно
     const input = document.querySelector("[data-a-target='chat-input']");
     if (!input) { if (!auto) flash("Нет поля ввода чата"); return false; }
     let before = clean(input), draft = "";
